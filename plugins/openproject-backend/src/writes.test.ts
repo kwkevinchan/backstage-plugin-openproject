@@ -456,7 +456,8 @@ describe('writes', () => {
       const { status, body } = await send(
         'post',
         'api/work-packages/92/comments',
-        { comment: 'Looks **good**' },
+        // The name comes from the sign-in, whatever the browser sends.
+        { comment: 'Looks **good**', author: 'Robin', label: 'Robin' },
       );
 
       expect(status).toBe(201);
@@ -464,7 +465,25 @@ describe('writes', () => {
         activityId: 501,
         url: `${baseUrl}/work_packages/92/activity#comment-501`,
       });
-      expect(written()[0].body).toEqual({ comment: { raw: 'Looks **good**' } });
+      expect(written()[0].body).toEqual({
+        comment: {
+          raw: 'Looks **good**\n\n_Commented by Dana \\*M\\* through Backstage._',
+        },
+      });
+    });
+
+    it('signs the comment of a plugin with its id', async () => {
+      await invoke(
+        'add-comment',
+        { entityRef: 'component:default/api', id: 92, comment: 'It failed.' },
+        temporal,
+      );
+
+      expect(written()[0].body).toEqual({
+        comment: {
+          raw: 'It failed.\n\n_Commented by the plugin temporal through Backstage._',
+        },
+      });
     });
 
     it('changes the status, by its name', async () => {

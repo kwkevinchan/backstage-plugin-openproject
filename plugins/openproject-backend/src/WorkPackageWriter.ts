@@ -53,6 +53,18 @@ const findByName = <T extends { name: string }>(items: T[], name: string) =>
 const escapeMarkdown = (text: string): string =>
   text.replace(/\s+/g, ' ').replace(/[\\`*_{}[\]<>()#@!|~]/g, '\\$&');
 
+/**
+ * Adds who is behind a text. OpenProject shows only the bot, so without this
+ * nobody could tell.
+ */
+const sign = (text: string | undefined, verb: string, author: Author) =>
+  [
+    text?.trim(),
+    `_${verb} by ${escapeMarkdown(author.label)} through Backstage._`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
 /** Changes work packages with the account of the bot. */
 export class WorkPackageWriter {
   constructor(
@@ -72,12 +84,7 @@ export class WorkPackageWriter {
     ]);
     const input: OpenProjectWorkPackageInput = {
       subject: request.subject,
-      description: [
-        request.description?.trim(),
-        `_Created by ${escapeMarkdown(author.label)} through Backstage._`,
-      ]
-        .filter(Boolean)
-        .join('\n\n'),
+      description: sign(request.description, 'Created', author),
       dueDate: request.dueDate,
       typeId,
       responsibleId,
@@ -97,6 +104,7 @@ export class WorkPackageWriter {
 
   async addComment(
     scope: EntityScope,
+    author: Author,
     id: number,
     request: { comment: string; project?: string },
   ): Promise<AddCommentResult> {
@@ -106,7 +114,11 @@ export class WorkPackageWriter {
     );
     const activity = await this.write(
       () =>
-        this.source.client.addComment(id, request.comment, { notify: true }),
+        this.source.client.addComment(
+          id,
+          sign(request.comment, 'Commented', author),
+          { notify: true },
+        ),
       () => this.source.markWorkPackageChanged(id, project.id),
     );
     return {

@@ -59,9 +59,9 @@ export class WorkPackageWrites {
     id: number,
     request: { comment: string; project?: string },
   ): Promise<AddCommentResult> {
-    await this.options.authors.read(credentials);
+    const author = await this.options.authors.read(credentials);
     const scope = await this.readScope(entityRef, credentials);
-    return this.options.writer.addComment(scope, id, request);
+    return this.options.writer.addComment(scope, author, id, request);
   }
 
   async updateStatus(

@@ -128,7 +128,8 @@ plugin
   the project with the email address of the `User` entity. When there is none,
   the work package is created without, and the page says so.
 
-A comment and a change of status show only the bot account.
+A comment ends with _Commented by &lt;name&gt; through Backstage._ A change of
+status shows only the bot account.
 
 ### Actions
 

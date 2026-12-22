@@ -435,8 +435,10 @@ describeWithServer('routes with an OpenProject server', () => {
       const { items } = await get<ActivityPage>(
         `api/work-packages/${body.id}/activities`,
       );
-      expect(items.map(({ commentHtml }) => commentHtml).join()).toContain(
-        'Seen by <code>a test</code>',
+      const comments = items.map(({ commentHtml }) => commentHtml).join();
+      expect(comments).toContain('Seen by <code>a test</code>');
+      expect(comments).toContain(
+        '<em>Commented by Dana M. through Backstage.</em>',
       );
     });
 

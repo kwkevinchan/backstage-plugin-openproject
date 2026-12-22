@@ -65,6 +65,9 @@ test('creates a work package, comments on it and changes its status', async ({
   await drawer.getByLabel('New comment').fill('The **tests** are missing.');
   await drawer.getByRole('button', { name: 'Add comment' }).click();
   await expect(activity.getByText('are missing.')).toBeVisible();
+  await expect(
+    activity.getByText('Commented by Guest through Backstage.'),
+  ).toBeVisible();
   await expect(drawer.getByLabel('New comment')).toHaveValue('');
   await shot(page, 'drawer-writes');
 });
