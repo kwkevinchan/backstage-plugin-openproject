@@ -15,12 +15,19 @@
  */
 
 import type { HttpAuthService } from '@backstage/backend-plugin-api';
-import type { Request, Router } from 'express';
+import express, { type Request, type Router } from 'express';
 import PromiseRouter from 'express-promise-router';
 import { parseId, parseListQuery } from './listQuery';
 import type { EntityScope, EntityScopeReader } from './scope';
+import {
+  addCommentSchema,
+  createWorkPackageSchema,
+  parseBody,
+  updateStatusSchema,
+} from './writeRequests';
 import type { WorkPackageDetailReader } from './WorkPackageDetailReader';
 import type { WorkPackageReader } from './WorkPackageReader';
+import type { WorkPackageWrites } from './WorkPackageWrites';
 
 const ENTITY = '/entity/:kind/:namespace/:name';
 
@@ -30,9 +37,12 @@ export async function createRouter(options: {
   scopes: EntityScopeReader;
   workPackages: WorkPackageReader;
   details: WorkPackageDetailReader;
+  /** Without it the routes that change something do not exist. */
+  writes?: WorkPackageWrites;
 }): Promise<Router> {
-  const { httpAuth, scopes, workPackages, details } = options;
+  const { httpAuth, scopes, workPackages, details, writes } = options;
   const router = PromiseRouter();
+  router.use(express.json());
 
   /** The projects always come from the entity, never from the request. */
   const scopeOf = async (
@@ -79,9 +89,41 @@ export async function createRouter(options: {
   });
 
   router.get(`${ENTITY}/filter-options`, async (req, res) => {
-    const { scope } = await listScopeOf(req);
-    res.json(await workPackages.getFilterOptions(scope));
+    const { scope, query } = await listScopeOf(req);
+    res.json(await workPackages.getFilterOptions(scope, query));
   });
+
+  if (writes) {
+    const requestOf = async (req: Request) => {
+      const { kind, namespace, name } = req.params;
+      return {
+        entityRef: { kind, namespace, name },
+        credentials: await httpAuth.credentials(req),
+      };
+    };
+
+    router.post(`${ENTITY}/work-packages`, async (req, res) => {
+      const { entityRef, credentials } = await requestOf(req);
+      const input = parseBody(createWorkPackageSchema, req.body);
+      res.status(201).json(await writes.create(entityRef, credentials, input));
+    });
+
+    router.post(`${ENTITY}/work-packages/:id/comments`, async (req, res) => {
+      const { entityRef, credentials } = await requestOf(req);
+      const id = parseId(req.params.id);
+      const input = parseBody(addCommentSchema, req.body);
+      res
+        .status(201)
+        .json(await writes.addComment(entityRef, credentials, id, input));
+    });
+
+    router.patch(`${ENTITY}/work-packages/:id/status`, async (req, res) => {
+      const { entityRef, credentials } = await requestOf(req);
+      const id = parseId(req.params.id);
+      const input = parseBody(updateStatusSchema, req.body);
+      res.json(await writes.updateStatus(entityRef, credentials, id, input));
+    });
+  }
 
   return router;
 }

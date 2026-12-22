@@ -158,7 +158,8 @@ jobs:
       - name: Test
         env:
           OPENPROJECT_TEST_URL: http://localhost:8080
-        run: yarn backstage-cli repo test contract
+        # One file at a time: one of them creates work packages, others count.
+        run: yarn backstage-cli repo test --runInBand contract
 
   e2e:
     name: Smoke (${{ matrix.app }})

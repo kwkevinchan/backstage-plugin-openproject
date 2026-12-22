@@ -16,6 +16,7 @@
 
 import { NotFoundError } from '@backstage/errors';
 import {
+  type ActivityDto,
   type ActivityPage,
   type HalActivity,
   halEmbedded,
@@ -23,6 +24,7 @@ import {
   halLink,
   halLinkId,
   type HalProject,
+  type HalWorkPackage,
   type LinkedWorkPackageDto,
   type WorkPackageDetail,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
@@ -33,6 +35,7 @@ import type { EntityScope } from './scope';
 
 const MAX_CHILDREN = 50;
 const MAX_ACTIVITIES = 20;
+const MAX_COMMENTS = 5;
 
 const notFoundText = (id: number) => `Work package #${id} not found`;
 
@@ -42,14 +45,24 @@ const changeText = ({ raw }: HalFormattable): string =>
 
 /** Reads what the drawer shows of one work package. */
 export class WorkPackageDetailReader {
-  constructor(private readonly source: OpenProjectSource) {}
+  constructor(
+    private readonly source: OpenProjectSource,
+    private readonly options: {
+      /** Reads the statuses that a caller may set. */
+      withAllowedStatuses: boolean;
+    },
+  ) {}
+
+  /**
+   * The identifier of the project of a work package, to find an entity for
+   * it. Says nothing about who may read it.
+   */
+  async getProjectIdentifier(id: number): Promise<string> {
+    return (await this.readDetail(id)).project.identifier;
+  }
 
   async getDetail(scope: EntityScope, id: number): Promise<WorkPackageDetail> {
-    const detail = await this.source.cached(
-      `detail:${id}`,
-      () => this.loadDetail(id),
-      notFoundText(id),
-    );
+    const detail = await this.readDetail(id);
     // Only the work package itself tells its project. One outside the scope
     // looks the same as one that does not exist.
     const projects = await this.source.getProjectsOf(scope);
@@ -68,12 +81,37 @@ export class WorkPackageDetailReader {
     );
   }
 
+  /** The latest comments, newest first, without the changes. */
+  async getComments(scope: EntityScope, id: number): Promise<ActivityDto[]> {
+    await this.getDetail(scope, id);
+    return this.source.cached(
+      `comments:${id}`,
+      async () => {
+        const activities = await this.source.client.listActivities(id);
+        return this.toActivityDtos(
+          activities
+            .filter(item => !item.internal && Boolean(item.comment?.raw))
+            .slice(-MAX_COMMENTS),
+        );
+      },
+      notFoundText(id),
+    );
+  }
+
+  private async readDetail(id: number): Promise<WorkPackageDetail> {
+    return this.source.cached(
+      `detail:${id}`,
+      () => this.loadDetail(id),
+      notFoundText(id),
+    );
+  }
+
   private async loadDetail(id: number): Promise<WorkPackageDetail> {
     const { client, instance } = this.source;
     // Alone and first: OpenProject answers 404 here for one that the bot
     // cannot see, but 400 to a filter with its id.
     const workPackage = await client.getWorkPackage(id);
-    const [statuses, childPage, relations] = await Promise.all([
+    const [statuses, childPage, relations, allowed] = await Promise.all([
       this.source.getStatuses(),
       client.listWorkPackages({
         filters: [{ field: 'parent', operator: '=', values: [String(id)] }],
@@ -82,6 +120,9 @@ export class WorkPackageDetailReader {
         pageSize: MAX_CHILDREN,
       }),
       client.listRelations(id),
+      this.options.withAllowedStatuses
+        ? this.readAllowedStatuses(workPackage)
+        : undefined,
     ]);
     const project = halEmbedded<HalProject>(workPackage, 'project');
     if (!project) throw new Error(`Work package ${id} has no project`);
@@ -126,7 +167,20 @@ export class WorkPackageDetailReader {
         type,
         other: { ...other, status: statusById.get(other.id) },
       })),
+      allowedStatuses: allowed,
     };
+  }
+
+  private async readAllowedStatuses(
+    workPackage: HalWorkPackage,
+  ): Promise<{ id: number; name: string }[]> {
+    // The link is only there when the bot may change the work package.
+    if (!halLink(workPackage, 'updateImmediately')) return [];
+    const statuses = await this.source.client.listAllowedStatuses(
+      workPackage.id,
+      workPackage.lockVersion,
+    );
+    return statuses.map(({ id, name }) => ({ id, name }));
   }
 
   /** A relation tells the subject of the other work package only. */
@@ -148,17 +202,27 @@ export class WorkPackageDetailReader {
   }
 
   private async loadActivities(id: number): Promise<ActivityPage> {
-    const { client, instance } = this.source;
     const isShown = ({ internal, comment, details }: HalActivity) =>
       // Internal comments are not for everyone who may see the work package.
       !internal && (Boolean(comment?.raw) || details.length > 0);
-    const activities = (await client.listActivities(id)).filter(isShown);
-    const latest = activities.slice(-MAX_ACTIVITIES).reverse();
+    const activities = (await this.source.client.listActivities(id)).filter(
+      isShown,
+    );
+    return {
+      items: await this.toActivityDtos(activities.slice(-MAX_ACTIVITIES)),
+      total: activities.length,
+    };
+  }
 
+  /** Turns activities around: OpenProject has the oldest first. */
+  private async toActivityDtos(
+    activities: HalActivity[],
+  ): Promise<ActivityDto[]> {
+    const { baseUrl } = this.source.instance;
     const authorId = (item: HalActivity) => halLinkId(halLink(item, 'user'));
     const names = new Map(
       await Promise.all(
-        [...new Set(latest.map(authorId))].map(
+        [...new Set(activities.map(authorId))].map(
           async userId =>
             [
               userId,
@@ -169,19 +233,15 @@ export class WorkPackageDetailReader {
         ),
       ),
     );
-
-    return {
-      items: latest.map(item => {
-        const comment = item.comment?.raw ? item.comment.html : undefined;
-        return {
-          id: item.id,
-          user: names.get(authorId(item)) ?? 'Unknown user',
-          createdAt: item.createdAt,
-          commentHtml: comment && cleanHtml(comment, instance.baseUrl),
-          changes: item.details.map(changeText),
-        };
-      }),
-      total: activities.length,
-    };
+    return activities.reverse().map(item => {
+      const comment = item.comment?.raw ? item.comment.html : undefined;
+      return {
+        id: item.id,
+        user: names.get(authorId(item)) ?? 'Unknown user',
+        createdAt: item.createdAt,
+        commentHtml: comment && cleanHtml(comment, baseUrl),
+        changes: item.details.map(changeText),
+      };
+    });
   }
 }

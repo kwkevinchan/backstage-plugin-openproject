@@ -18,11 +18,12 @@ Backstage plugins that bring [OpenProject](https://www.openproject.org/) work pa
 - Shows the work packages of OpenProject projects on any catalog entity with the `openproject.org/project` annotation: the numbers by status on the overview, and a tab with a filtered, paged table.
 - Opens a work package next to the table, with its description, latest activity, parent, children and relations. The address of the page leads to the same work package.
 - Imports the projects of OpenProject into the catalog as Resources, with their subprojects and with the entities that name them. The page of a project shows the numbers of its subprojects.
+- Creates work packages, adds comments and changes the status from the page of an entity, when this is turned on.
+- Offers actions to read and change work packages to other Backstage plugins and AI agents.
 
 ## Planned features
 
 - Browse the project tree under any entity.
-- Actions for reading, creating and commenting on work packages, for use by other Backstage plugins and AI agents.
 - Search collator for work packages.
 
 The plugins use one OpenProject API token on the backend. What a user can see in Backstage follows their read access to the catalog entity.
@@ -106,6 +107,46 @@ catalog:
 **Include subprojects** in the table adds the projects below as the catalog
 knows them, so what the import leaves out stays out.
 
+### Changing work packages
+
+Changes are off by default:
+
+```yaml
+openproject:
+  write:
+    enabled: true
+    allowedPlugins: [scaffolder] # plugins that may write without a user
+```
+
+A user can change the work packages of every entity that they can read in the
+catalog. OpenProject has no way to create a work package for somebody else, so
+the bot account is the author of everything. To keep track of the person, the
+plugin
+
+- adds the line _Created by &lt;name&gt; through Backstage._ to the description, and
+- makes them _Accountable_ for the new work package. It looks for a member of
+  the project with the email address of the `User` entity. When there is none,
+  the work package is created without, and the page says so.
+
+A comment and a change of status show only the bot account.
+
+### Actions
+
+The backend registers these in the actions registry of Backstage:
+
+| Action                            | Purpose                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------ |
+| `openproject:get-work-package`    | One work package by its number, with description, children and latest comments |
+| `openproject:list-work-packages`  | The work packages of an entity, on request with the subprojects                |
+| `openproject:create-work-package` | Creates one in a project of an entity                                          |
+| `openproject:add-comment`         | Adds a comment                                                                 |
+| `openproject:update-status`       | Changes the status, when the workflow allows it                                |
+
+They use the permissions of the caller in the catalog. The last three exist
+only with `openproject.write.enabled`. A plugin that calls them without a user
+has to be in `allowedPlugins`; it can name the accountable person in
+`responsible`.
+
 ## Installation
 
 Add the backend plugin:
@@ -171,7 +212,13 @@ createApiFactory(
    Backstage may show. OpenProject does not pass memberships on to
    subprojects. Without _View spent time_, the plugin leaves the time spent
    out.
-3. OpenProject hides from the bot what is outside its projects. A parent, a
+3. To change work packages, add the permissions _Add work packages_, _Edit
+   work packages_ and _Add comments_ to this role, and give the role a
+   workflow for every type: it decides which status can follow which. For the
+   accountable person, give the bot a **global** role with the permission
+   _View users' mail addresses_, and the members the permission _Become
+   assignee/responsible_.
+4. OpenProject hides from the bot what is outside its projects. A parent, a
    child or a relation there does not appear in Backstage, and an author the
    bot shares no project with is an _Unknown user_.
 

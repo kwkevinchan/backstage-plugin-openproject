@@ -73,6 +73,34 @@ export interface OpenProjectWorkPackageListOptions
 }
 
 /**
+ * The fields to write of a work package. Those that are missing stay as they
+ * are, or get the default of the project.
+ *
+ * @public
+ */
+export interface OpenProjectWorkPackageInput {
+  subject?: string;
+  /** Markdown */
+  description?: string;
+  /** YYYY-MM-DD */
+  dueDate?: string;
+  typeId?: number;
+  statusId?: number;
+  /** Id of the user that becomes accountable. */
+  responsibleId?: number;
+}
+
+/**
+ * Options of the methods of {@link OpenProjectClient} that write.
+ *
+ * @public
+ */
+export interface OpenProjectWriteOptions {
+  /** Lets OpenProject notify people about the change. */
+  notify: boolean;
+}
+
+/**
  * Options of {@link OpenProjectClient}.
  *
  * @public
@@ -87,12 +115,35 @@ export interface OpenProjectClientOptions {
   timeoutMs?: number;
 }
 
+/** The part of an error answer that the client reads. */
+interface HalError {
+  message?: string;
+  errorIdentifier?: string;
+  _embedded?: { details?: { attribute?: string }; errors?: HalError[] };
+}
+
 const encodeFilters = (filters: OpenProjectFilter[]): string =>
   JSON.stringify(
     filters.map(({ field, operator, values }) => ({
       [field]: { operator, values: values ?? [] },
     })),
   );
+
+const encodeWorkPackage = (input: OpenProjectWorkPackageInput) => {
+  const link = (type: string, id: number | undefined) =>
+    id === undefined ? undefined : { href: `/api/v3/${type}/${id}` };
+  return {
+    subject: input.subject,
+    description:
+      input.description === undefined ? undefined : { raw: input.description },
+    dueDate: input.dueDate,
+    _links: {
+      type: link('types', input.typeId),
+      status: link('statuses', input.statusId),
+      responsible: link('users', input.responsibleId),
+    },
+  };
+};
 
 /**
  * Client of the OpenProject API v3. For Node.js; the token never belongs in
@@ -207,6 +258,88 @@ export class OpenProjectClient {
     );
   }
 
+  /**
+   * Finds members of a project by a part of their name, login or email
+   * address. The address only counts when the token may see it, which is the
+   * global permission _View users' mail addresses_.
+   */
+  async findProjectMembers(
+    projectId: number,
+    text: string,
+  ): Promise<HalPrincipal[]> {
+    const page = await this.get<HalCollection<HalPrincipal>>(
+      '/principals',
+      this.listParams({
+        filters: [
+          { field: 'member', operator: '=', values: [String(projectId)] },
+          { field: 'any_name_attribute', operator: '~', values: [text] },
+        ],
+        pageSize: 100,
+      }),
+    );
+    return page._embedded.elements;
+  }
+
+  /** Creates a work package. */
+  async createWorkPackage(
+    projectId: number,
+    input: OpenProjectWorkPackageInput,
+    options: OpenProjectWriteOptions,
+  ): Promise<HalWorkPackage> {
+    return this.request('POST', `/workspaces/${projectId}/work_packages`, {
+      params: new URLSearchParams({ notify: String(options.notify) }),
+      body: encodeWorkPackage(input),
+    });
+  }
+
+  /**
+   * Changes a work package. `lockVersion` is that of the version that was
+   * read; OpenProject answers 409 when there is a newer one.
+   */
+  async updateWorkPackage(
+    id: number,
+    lockVersion: number,
+    input: OpenProjectWorkPackageInput,
+    options: OpenProjectWriteOptions,
+  ): Promise<HalWorkPackage> {
+    return this.request('PATCH', `/work_packages/${id}`, {
+      params: new URLSearchParams({ notify: String(options.notify) }),
+      body: { ...encodeWorkPackage(input), lockVersion },
+    });
+  }
+
+  /** Adds a comment, in Markdown, to a work package. */
+  async addComment(
+    workPackageId: number,
+    comment: string,
+    options: OpenProjectWriteOptions,
+  ): Promise<HalActivity> {
+    return this.request('POST', `/work_packages/${workPackageId}/activities`, {
+      params: new URLSearchParams({ notify: String(options.notify) }),
+      body: { comment: { raw: comment } },
+    });
+  }
+
+  /**
+   * Reads the statuses that the workflow lets this account give to a work
+   * package, with the current one. Changes nothing.
+   */
+  async listAllowedStatuses(
+    workPackageId: number,
+    lockVersion: number,
+  ): Promise<HalStatus[]> {
+    const form = await this.request<{
+      _embedded: {
+        schema: {
+          status?: { _embedded?: { allowedValues?: HalStatus[] } };
+        };
+      };
+    }>('POST', `/work_packages/${workPackageId}/form`, {
+      body: { lockVersion },
+    });
+    return form._embedded.schema.status?._embedded?.allowedValues ?? [];
+  }
+
   /** The elements of a collection that OpenProject does not page. */
   private async elements<T>(path: string): Promise<T[]> {
     return (await this.get<HalCollection<T>>(path))._embedded.elements;
@@ -225,14 +358,26 @@ export class OpenProjectClient {
   }
 
   private async get<T>(path: string, params?: URLSearchParams): Promise<T> {
+    return this.request('GET', path, { params });
+  }
+
+  private async request<T>(
+    method: 'GET' | 'POST' | 'PATCH',
+    path: string,
+    options: { params?: URLSearchParams; body?: object } = {},
+  ): Promise<T> {
+    const { params, body } = options;
     const query = params?.size ? `?${params}` : '';
     const response = await this.fetchImpl(
       `${this.baseUrl}/api/v3${path}${query}`,
       {
+        method,
         headers: {
           accept: 'application/hal+json',
           authorization: this.authorization,
+          ...(body && { 'content-type': 'application/json' }),
         },
+        body: body && JSON.stringify(body),
         // A redirect goes to the login page or to another host; following it
         // would only hide a wrong baseUrl.
         redirect: 'manual',
@@ -247,20 +392,23 @@ export class OpenProjectClient {
     path: string,
     response: Response,
   ): Promise<OpenProjectApiError> {
-    let body: { message?: unknown; errorIdentifier?: unknown } = {};
+    let body: HalError = {};
     try {
       body = (await response.json()) ?? {};
     } catch {
       // A proxy in front of OpenProject answers with HTML.
     }
-    const reason =
-      typeof body.message === 'string' ? body.message : response.statusText;
+    // One wrong field is the error itself, several are in a list.
+    const errors = body._embedded?.errors ?? [body];
+    const reason = errors.flatMap(({ message }) => message ?? []).join(' ');
     return new OpenProjectApiError(
-      `OpenProject answered ${response.status} to ${path}: ${reason}`,
+      `OpenProject answered ${response.status} to ${path}: ${
+        reason || response.statusText
+      }`,
       response.status,
-      typeof body.errorIdentifier === 'string'
-        ? body.errorIdentifier
-        : undefined,
+      body.errorIdentifier,
+      reason || undefined,
+      errors.flatMap(({ _embedded }) => _embedded?.details?.attribute ?? []),
     );
   }
 }

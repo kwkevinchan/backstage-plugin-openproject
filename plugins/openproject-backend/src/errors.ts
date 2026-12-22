@@ -15,7 +15,13 @@
  */
 
 import type { LoggerService } from '@backstage/backend-plugin-api';
-import { CustomErrorBase, NotFoundError, toError } from '@backstage/errors';
+import {
+  ConflictError,
+  CustomErrorBase,
+  InputError,
+  NotFoundError,
+  toError,
+} from '@backstage/errors';
 import { OpenProjectApiError } from '@kwkevinchan/backstage-plugin-openproject-common';
 
 /** OpenProject did not give a usable answer. The caller gets a 502. */
@@ -42,6 +48,12 @@ export function toUpstreamError(
   const status =
     error instanceof OpenProjectApiError ? error.statusCode : undefined;
   if (status === 404) return new NotFoundError(options.notFound);
+
+  // What a caller of a write can put right. OpenProject says it best.
+  if (error instanceof OpenProjectApiError && error.reason) {
+    if (status === 422) return new InputError(error.reason);
+    if (status === 409) return new ConflictError(error.reason);
+  }
 
   const message =
     status === 401 || status === 403

@@ -18,16 +18,21 @@ import {
   coreServices,
   createBackendPlugin,
 } from '@backstage/backend-plugin-api';
+import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import {
   OpenProjectClient,
   readOpenProjectConfig,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
+import { registerReadActions, registerWriteActions } from './actions';
+import { AuthorReader } from './author';
 import { OpenProjectSource } from './OpenProjectSource';
 import { createRouter } from './router';
 import { EntityScopeReader } from './scope';
 import { WorkPackageDetailReader } from './WorkPackageDetailReader';
 import { WorkPackageReader } from './WorkPackageReader';
+import { WorkPackageWriter } from './WorkPackageWriter';
+import { WorkPackageWrites } from './WorkPackageWrites';
 
 /**
  * Backend plugin for OpenProject.
@@ -39,6 +44,8 @@ export const openProjectPlugin = createBackendPlugin({
   register(env) {
     env.registerInit({
       deps: {
+        actionsRegistry: actionsRegistryServiceRef,
+        auth: coreServices.auth,
         cache: coreServices.cache,
         catalog: catalogServiceRef,
         config: coreServices.rootConfig,
@@ -46,7 +53,16 @@ export const openProjectPlugin = createBackendPlugin({
         httpRouter: coreServices.httpRouter,
         logger: coreServices.logger,
       },
-      async init({ cache, catalog, config, httpAuth, httpRouter, logger }) {
+      async init({
+        actionsRegistry,
+        auth,
+        cache,
+        catalog,
+        config,
+        httpAuth,
+        httpRouter,
+        logger,
+      }) {
         // Reading the section here stops the start when it is invalid.
         const openProject = readOpenProjectConfig(config);
         const { instance } = openProject;
@@ -60,12 +76,35 @@ export const openProjectPlugin = createBackendPlugin({
           cache,
           logger,
         });
+        const { write } = openProject;
+        const scopes = new EntityScopeReader({ catalog, config: openProject });
+        const workPackages = new WorkPackageReader(source);
+        const details = new WorkPackageDetailReader(source, {
+          withAllowedStatuses: write.enabled,
+        });
+        registerReadActions(actionsRegistry, { scopes, workPackages, details });
+
+        let writes: WorkPackageWrites | undefined;
+        if (write.enabled) {
+          writes = new WorkPackageWrites({
+            authors: new AuthorReader({
+              auth,
+              catalog,
+              allowedPlugins: write.allowedPlugins,
+            }),
+            scopes,
+            writer: new WorkPackageWriter(source, details),
+          });
+          registerWriteActions(actionsRegistry, writes);
+        }
+
         httpRouter.use(
           await createRouter({
             httpAuth,
-            scopes: new EntityScopeReader({ catalog, config: openProject }),
-            workPackages: new WorkPackageReader(source),
-            details: new WorkPackageDetailReader(source),
+            scopes,
+            workPackages,
+            details,
+            writes,
           }),
         );
         httpRouter.addAuthPolicy({

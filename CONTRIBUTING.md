@@ -50,7 +50,7 @@ skipped unless `OPENPROJECT_TEST_URL` is set:
 
 ```sh
 yarn openproject:up
-OPENPROJECT_TEST_URL=http://localhost:8080 yarn test contract
+OPENPROJECT_TEST_URL=http://localhost:8080 yarn test --runInBand contract
 ```
 
 The smoke test drives a real browser against the development apps

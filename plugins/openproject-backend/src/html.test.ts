@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { cleanHtml } from './html';
+import { cleanHtml, toPlainText } from './html';
 
 const clean = (html: string) => cleanHtml(html, 'https://op.example.com/op');
 
@@ -66,5 +66,20 @@ describe('cleanHtml', () => {
     expect(
       clean('<img src="/a.png" alt="&lt;script&gt;x&lt;/script&gt;">'),
     ).not.toContain('<script');
+  });
+});
+
+describe('toPlainText', () => {
+  it('gives each block a line and decodes what was escaped', () => {
+    expect(
+      toPlainText(
+        '<h2>Plan</h2><p>a &lt; b &amp;amp; c<br>d</p><ul><li>e</li><li><a href="https://example.org/">f</a></li></ul>',
+        100,
+      ),
+    ).toBe('Plan\na < b &amp; c\nd\ne\nf');
+  });
+
+  it('cuts a long text', () => {
+    expect(toPlainText('<p>abcdef</p>', 4)).toBe('abc…');
   });
 });

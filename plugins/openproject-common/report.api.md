@@ -26,6 +26,32 @@ export interface ActivityPage {
 }
 
 // @public
+export interface AddCommentResult {
+  // (undocumented)
+  activityId: number;
+  url: string;
+}
+
+// @public
+export interface CreateWorkPackageRequest {
+  description?: string;
+  dueDate?: string;
+  notify?: boolean;
+  project?: string;
+  // (undocumented)
+  subject: string;
+  type?: string;
+}
+
+// @public
+export interface CreateWorkPackageResult {
+  // (undocumented)
+  id: number;
+  responsibleSet: boolean;
+  url: string;
+}
+
+// @public
 export const DEFAULT_ANNOTATION_PREFIX = 'openproject.org';
 
 // @public
@@ -115,6 +141,7 @@ export function halLinkId(link: HalLink | undefined): number | undefined;
 
 // @public
 export interface HalPrincipal extends HalResource {
+  email?: string | null;
   // (undocumented)
   id: number;
   // (undocumented)
@@ -211,6 +238,7 @@ export interface HalWorkPackage extends HalResource {
   dueDate?: string | null;
   // (undocumented)
   id: number;
+  lockVersion: number;
   // (undocumented)
   percentageDone?: number | null;
   spentTime?: string | null;
@@ -276,21 +304,40 @@ export class OpenProjectApiError extends CustomErrorBase {
     message: string,
     statusCode: number,
     errorIdentifier?: string | undefined,
+    reason?: string | undefined,
+    attributes?: string[],
   );
+  readonly attributes: string[];
   readonly errorIdentifier?: string | undefined;
   // (undocumented)
   name: 'OpenProjectApiError';
+  readonly reason?: string | undefined;
   readonly statusCode: number;
 }
 
 // @public
 export class OpenProjectClient {
   constructor(options: OpenProjectClientOptions);
+  addComment(
+    workPackageId: number,
+    comment: string,
+    options: OpenProjectWriteOptions,
+  ): Promise<HalActivity>;
+  createWorkPackage(
+    projectId: number,
+    input: OpenProjectWorkPackageInput,
+    options: OpenProjectWriteOptions,
+  ): Promise<HalWorkPackage>;
+  findProjectMembers(projectId: number, text: string): Promise<HalPrincipal[]>;
   getProject(project: string | number): Promise<HalProject>;
   getQuery(id: number): Promise<HalQuery>;
   getUser(id: number): Promise<HalPrincipal>;
   getWorkPackage(id: number): Promise<HalWorkPackage>;
   listActivities(workPackageId: number): Promise<HalActivity[]>;
+  listAllowedStatuses(
+    workPackageId: number,
+    lockVersion: number,
+  ): Promise<HalStatus[]>;
   listAvailableAssignees(workspace: string | number): Promise<HalPrincipal[]>;
   listProjects(
     options?: OpenProjectListOptions,
@@ -302,6 +349,12 @@ export class OpenProjectClient {
   listWorkPackages(
     options: OpenProjectWorkPackageListOptions,
   ): Promise<HalWorkPackageCollection>;
+  updateWorkPackage(
+    id: number,
+    lockVersion: number,
+    input: OpenProjectWorkPackageInput,
+    options: OpenProjectWriteOptions,
+  ): Promise<HalWorkPackage>;
 }
 
 // @public
@@ -383,11 +436,29 @@ export interface OpenProjectListOptions {
 }
 
 // @public
+export interface OpenProjectWorkPackageInput {
+  description?: string;
+  dueDate?: string;
+  responsibleId?: number;
+  // (undocumented)
+  statusId?: number;
+  // (undocumented)
+  subject?: string;
+  // (undocumented)
+  typeId?: number;
+}
+
+// @public
 export interface OpenProjectWorkPackageListOptions
   extends OpenProjectListOptions {
   groupBy?: string;
   includeSubprojects: boolean;
   workspace?: string | number;
+}
+
+// @public
+export interface OpenProjectWriteOptions {
+  notify: boolean;
 }
 
 // @public
@@ -438,9 +509,21 @@ export interface StatusDto {
 }
 
 // @public
+export interface UpdateStatusResult {
+  // (undocumented)
+  id: number;
+  // (undocumented)
+  status: string;
+}
+
+// @public
 export interface WorkPackageDetail extends WorkPackageDto {
   // (undocumented)
   accountable?: PrincipalDto;
+  allowedStatuses?: {
+    id: number;
+    name: string;
+  }[];
   children: LinkedWorkPackageDto[];
   descriptionHtml: string;
   relations: {

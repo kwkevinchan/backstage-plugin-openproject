@@ -14,8 +14,7 @@
  * limitations under the License.
  */
 
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
 import { mockCredentials } from '@backstage/backend-test-utils';
 import request from 'supertest';
 import {
@@ -24,15 +23,11 @@ import {
   projectResource,
   startOpenProjectBackend,
 } from './__testUtils__/backend';
-
-const collection = (elements: object[], extra: object = {}) => ({
-  _type: 'Collection',
-  total: elements.length,
-  count: elements.length,
-  _embedded: { elements },
-  _links: {},
-  ...extra,
-});
+import {
+  collection,
+  FakeOpenProject,
+  type FakeRequest,
+} from './__testUtils__/FakeOpenProject';
 
 const project = (id: number, identifier: string) => ({
   _type: 'Project',
@@ -126,124 +121,97 @@ const activities = [
   activity(24, { details: [] }),
 ];
 
-/** A stand-in for OpenProject that counts the requests. */
-class FakeOpenProject {
-  readonly requests: URL[] = [];
-  /** Answers every request with this status when it is set. */
-  failWith?: number;
-  private server!: Server;
-
-  async start(): Promise<string> {
-    this.server = createServer((req, res) => {
-      const url = new URL(req.url!, 'http://fake');
-      this.requests.push(url);
-      const body = this.failWith ? undefined : this.answer(url);
-      res.statusCode = this.failWith ?? (body ? 200 : 404);
-      res.setHeader('content-type', 'application/hal+json');
-      res.end(JSON.stringify(body ?? { _type: 'Error', message: 'secret' }));
-    });
-    await new Promise<void>(resolve => {
-      this.server.listen(0, '127.0.0.1', resolve);
-    });
-    return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
-  }
-
-  stop() {
-    this.server.close();
-  }
-
-  private answer(url: URL): object | undefined {
-    switch (url.pathname.slice('/api/v3'.length)) {
-      case '/workspaces/api':
-        return project(37, 'api');
-      case '/workspaces/web':
-        return project(38, 'web');
-      case '/statuses':
-        return collection([
-          { id: 1, name: 'New', isClosed: false, color: '#1098AD' },
-          { id: 7, name: 'In progress', isClosed: false, color: '#CC5DE8' },
-          { id: 12, name: 'Closed', isClosed: true, color: null },
-        ]);
-      case '/workspaces/37/types':
-      case '/workspaces/38/types':
-        return collection([{ id: 4, name: 'Feature' }]);
-      case '/workspaces/37/available_assignees':
-        return collection([
-          { _type: 'User', id: 6, name: 'Dana Miller' },
-          { _type: 'Group', id: 8, name: 'Platform team' },
-        ]);
-      case '/workspaces/38/available_assignees':
-        return collection([{ _type: 'User', id: 6, name: 'Dana Miller' }]);
-      case '/workspaces/37/versions':
-        return collection([
-          {
-            id: 17,
-            name: '2.0',
-            _links: {
-              definingProject: {
-                href: '/api/v3/projects/36',
-                title: 'Payments',
-              },
+function answer({ url }: FakeRequest): object | undefined {
+  switch (url.pathname.slice('/api/v3'.length)) {
+    case '/workspaces/api':
+      return project(37, 'api');
+    case '/workspaces/web':
+      return project(38, 'web');
+    case '/statuses':
+      return collection([
+        { id: 1, name: 'New', isClosed: false, color: '#1098AD' },
+        { id: 7, name: 'In progress', isClosed: false, color: '#CC5DE8' },
+        { id: 12, name: 'Closed', isClosed: true, color: null },
+      ]);
+    case '/workspaces/37/types':
+    case '/workspaces/38/types':
+      return collection([{ id: 4, name: 'Feature' }]);
+    case '/workspaces/37/available_assignees':
+      return collection([
+        { _type: 'User', id: 6, name: 'Dana Miller' },
+        { _type: 'Group', id: 8, name: 'Platform team' },
+      ]);
+    case '/workspaces/38/available_assignees':
+      return collection([{ _type: 'User', id: 6, name: 'Dana Miller' }]);
+    case '/workspaces/37/versions':
+      return collection([
+        {
+          id: 17,
+          name: '2.0',
+          _links: {
+            definingProject: {
+              href: '/api/v3/projects/36',
+              title: 'Payments',
             },
           },
+        },
+        {
+          id: 18,
+          name: '1.4',
+          _links: { definingProject: { href: '/api/v3/projects/37' } },
+        },
+      ]);
+    case '/workspaces/38/versions':
+      return collection([]);
+    case '/work_packages/92':
+      return singleWorkPackage;
+    case '/work_packages/92/activities':
+      return collection(activities);
+    case '/relations':
+      return collection(relations);
+    case '/users/6':
+      return { _type: 'User', id: 6, name: 'Dana Miller' };
+    case '/work_packages':
+      if (url.searchParams.get('filters')?.includes('"parent"')) {
+        return collection([
           {
-            id: 18,
-            name: '1.4',
-            _links: { definingProject: { href: '/api/v3/projects/37' } },
+            id: 93,
+            subject: 'Validate the amount',
+            _links: { status: { href: '/api/v3/statuses/1', title: 'New' } },
           },
         ]);
-      case '/workspaces/38/versions':
-        return collection([]);
-      case '/work_packages/92':
-        return singleWorkPackage;
-      case '/work_packages/92/activities':
-        return collection(activities);
-      case '/relations':
-        return collection(relations);
-      case '/users/6':
-        return { _type: 'User', id: 6, name: 'Dana Miller' };
-      case '/work_packages':
-        if (url.searchParams.get('filters')?.includes('"parent"')) {
-          return collection([
-            {
-              id: 93,
-              subject: 'Validate the amount',
-              _links: { status: { href: '/api/v3/statuses/1', title: 'New' } },
-            },
-          ]);
-        }
-        if (url.searchParams.get('filters')?.includes('"id"')) {
-          return collection([
-            {
-              id: 95,
-              subject: 'Pay',
-              _links: { status: { href: '/api/v3/statuses/1', title: 'New' } },
-            },
-          ]);
-        }
-        if (url.searchParams.get('groupBy') === 'status') {
-          const group = (id: number, count: number) => ({
-            value: String(id),
-            count,
-            _links: { valueLink: [{ href: `/api/v3/statuses/${id}` }] },
-          });
-          return collection([], {
-            total: 9,
-            groups: [group(12, 3), group(1, 6)],
-          });
-        }
-        if (url.searchParams.get('pageSize') === '0') {
-          return collection([], { total: 2 });
-        }
-        return collection([workPackage], { total: 41 });
-      default:
-        return undefined;
-    }
+      }
+      if (url.searchParams.get('filters')?.includes('"id"')) {
+        return collection([
+          {
+            id: 95,
+            subject: 'Pay',
+            _links: { status: { href: '/api/v3/statuses/1', title: 'New' } },
+          },
+        ]);
+      }
+      if (url.searchParams.get('groupBy') === 'status') {
+        const group = (id: number, count: number) => ({
+          value: String(id),
+          count,
+          _links: { valueLink: [{ href: `/api/v3/statuses/${id}` }] },
+        });
+        return collection([], {
+          total: 9,
+          groups: [group(12, 3), group(1, 6)],
+        });
+      }
+      if (url.searchParams.get('pageSize') === '0') {
+        return collection([], { total: 2 });
+      }
+      return collection([workPackage], { total: 41 });
+    default:
+      return undefined;
   }
 }
 
 describe('routes', () => {
-  const fake = new FakeOpenProject();
+  const fake = new FakeOpenProject(answer);
   let baseUrl: string;
   let server: Server;
 
@@ -295,8 +263,9 @@ describe('routes', () => {
   });
 
   const lastList = () =>
-    fake.requests.filter(url => url.pathname.endsWith('/work_packages')).at(-1)!
-      .searchParams;
+    fake.requests
+      .filter(({ url }) => url.pathname.endsWith('/work_packages'))
+      .at(-1)!.url.searchParams;
 
   it('sums up an entity', async () => {
     const { status, body } = await get('api/summary');
@@ -487,7 +456,7 @@ describe('routes', () => {
       },
     ]);
     expect(
-      fake.requests.filter(url => url.pathname.includes('/users/')),
+      fake.requests.filter(({ url }) => url.pathname.includes('/users/')),
     ).toHaveLength(2);
   });
 
@@ -509,9 +478,16 @@ describe('routes', () => {
 
     expect(status).toBe(404);
     // OpenProject refuses a filter with such an id, which is no 404.
-    expect(fake.requests.map(url => url.pathname)).toEqual([
+    expect(fake.requests.map(({ url }) => url.pathname)).toEqual([
       '/api/v3/work_packages/404',
     ]);
+  });
+
+  it('limits the filter options to one project', async () => {
+    const { body } = await get('both/filter-options?project=web');
+
+    expect(body.assignees).toHaveLength(1);
+    expect((await get('api/filter-options?project=web')).status).toBe(404);
   });
 
   it('answers the same question from the cache', async () => {

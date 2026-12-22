@@ -25,15 +25,20 @@ import { formatTime } from './format';
 import { HtmlContent } from './HtmlContent';
 
 /** The latest comments and changes of a work package, newest first. */
-export function ActivityList(props: { entity: Entity; item: WorkPackageDto }) {
-  const { entity, item } = props;
+export function ActivityList(props: {
+  entity: Entity;
+  item: WorkPackageDto;
+  /** Another number reads the list again. */
+  revision: number;
+}) {
+  const { entity, item, revision } = props;
   const api = useApi(openProjectApiRef);
   const { value, loading, error } = useAsync(
     () => api.getActivities(entity, item.id),
-    [api, entity, item.id],
+    [api, entity, item.id, revision],
   );
 
-  if (loading) return <Skeleton width="100%" height={80} />;
+  if (loading && !value) return <Skeleton width="100%" height={80} />;
   if (!value) {
     return (
       <Alert

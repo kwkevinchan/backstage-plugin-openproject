@@ -128,6 +128,68 @@ export interface WorkPackageDetail extends WorkPackageDto {
   children: LinkedWorkPackageDto[];
   /** `type` is seen from this work package, for example `blocks`. */
   relations: { type: string; other: LinkedWorkPackageDto }[];
+  /**
+   * The statuses that the workflow allows next, with the current one. Only
+   * when `openproject.write.enabled` is on; empty when the bot may not change
+   * the work package.
+   */
+  allowedStatuses?: { id: number; name: string }[];
+}
+
+/**
+ * A new work package.
+ *
+ * @public
+ */
+export interface CreateWorkPackageRequest {
+  /**
+   * Identifier of the project. Needed when the entity names several, or for a
+   * subproject.
+   */
+  project?: string;
+  subject: string;
+  /** Markdown */
+  description?: string;
+  /** Name of a type that the project uses. Default: Task */
+  type?: string;
+  /** YYYY-MM-DD */
+  dueDate?: string;
+  /** Lets OpenProject notify people. Default: true */
+  notify?: boolean;
+}
+
+/**
+ * The work package that was created.
+ *
+ * @public
+ */
+export interface CreateWorkPackageResult {
+  id: number;
+  /** The work package in OpenProject. */
+  url: string;
+  /** True when the person behind the request is accountable for it. */
+  responsibleSet: boolean;
+}
+
+/**
+ * The comment that was added.
+ *
+ * @public
+ */
+export interface AddCommentResult {
+  activityId: number;
+  /** The comment in OpenProject. */
+  url: string;
+}
+
+/**
+ * A work package with its new status.
+ *
+ * @public
+ */
+export interface UpdateStatusResult {
+  id: number;
+  status: string;
 }
 
 /**

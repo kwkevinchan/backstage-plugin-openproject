@@ -14,14 +14,18 @@
  * limitations under the License.
  */
 
+import { useState } from 'react';
 import useAsync from 'react-use/esm/useAsync';
 import { useApi } from '@backstage/core-plugin-api';
 import { Alert, Flex, Link, Text } from '@backstage/ui';
+import type { CreateWorkPackageResult } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { openProjectApiRef } from '../api';
+import { CreateWorkPackage } from './CreateWorkPackage';
 import { FilterBar } from './FilterBar';
 import { toBackendQuery, useListState, useOpenWorkPackage } from './listState';
 import styles from './drawer.module.css';
 import { useEntityOpenProject } from './useEntityOpenProject';
+import { useWriteEnabled } from './useWriteEnabled';
 import { WorkPackageDrawer } from './WorkPackageDrawer';
 import { WorkPackagesTable } from './WorkPackagesTable';
 
@@ -31,6 +35,11 @@ export function WorkPackagesContent() {
   const api = useApi(openProjectApiRef);
   const [state, update] = useListState();
   const opened = useOpenWorkPackage();
+  const canWrite = useWriteEnabled();
+  // Goes up when something was changed here, to read the list again.
+  const [revision, setRevision] = useState(0);
+  const [created, setCreated] = useState<CreateWorkPackageResult>();
+  const reload = () => setRevision(value => value + 1);
   const { includeSubprojects } = state;
   const query = toBackendQuery(state).toString();
 
@@ -40,7 +49,7 @@ export function WorkPackagesContent() {
   );
   const list = useAsync(
     () => api.listWorkPackages(entity, new URLSearchParams(query)),
-    [api, entity, query],
+    [api, entity, query, revision],
   );
   const error = list.error ?? options.error;
 
@@ -50,12 +59,40 @@ export function WorkPackagesContent() {
         <Text as="h2" variant="title-small">
           Work packages
         </Text>
-        {list.value && (
-          <Link href={list.value.projectUrl} target="_blank">
-            Open in OpenProject
-          </Link>
-        )}
+        <Flex align="center" gap="3">
+          {list.value && (
+            <Link href={list.value.projectUrl} target="_blank">
+              Open in OpenProject
+            </Link>
+          )}
+          {canWrite && (
+            <CreateWorkPackage
+              entity={entity}
+              ownProjects={link?.projects ?? []}
+              onCreated={result => {
+                setCreated(result);
+                reload();
+              }}
+            />
+          )}
+        </Flex>
       </Flex>
+      {created && (
+        <Alert
+          status="success"
+          icon
+          title={
+            <Link href={opened.hrefOf(created.id)}>
+              Work package #{created.id} was created
+            </Link>
+          }
+          description={
+            created.responsibleSet
+              ? undefined
+              : 'Nobody is accountable for it, because OpenProject does not know you in this project.'
+          }
+        />
+      )}
       {link?.queryId !== undefined && (
         <Alert
           status="info"
@@ -97,6 +134,7 @@ export function WorkPackagesContent() {
             entity={entity}
             id={opened.id}
             onClose={opened.close}
+            onChange={reload}
           />
         )}
       </div>

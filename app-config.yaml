@@ -61,3 +61,5 @@ openproject:
     - name: default
       baseUrl: ${OPENPROJECT_BASE_URL:-http://localhost:8080}
       token: ${OPENPROJECT_TOKEN:-local-development-bot-token}
+  write:
+    enabled: true

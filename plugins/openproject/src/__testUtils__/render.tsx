@@ -26,7 +26,11 @@ import {
 } from '@backstage/test-utils';
 import type {
   ActivityPage,
+  AddCommentResult,
+  CreateWorkPackageRequest,
+  CreateWorkPackageResult,
   FilterOptions,
+  UpdateStatusResult,
   WorkPackageDetail,
   WorkPackageDto,
   WorkPackagePage,
@@ -106,7 +110,10 @@ export const pageOf = (
 });
 
 export const createApi = () => ({
-  getSummary: jest.fn(async (_entity: Entity) => summary),
+  getSummary: jest.fn(
+    async (_entity: Entity, _options?: { includeSubprojects?: boolean }) =>
+      summary,
+  ),
   listWorkPackages: jest.fn(async (_entity: Entity, _query: URLSearchParams) =>
     pageOf([workPackage()]),
   ),
@@ -120,8 +127,37 @@ export const createApi = () => ({
     }),
   ),
   getFilterOptions: jest.fn(
-    async (_entity: Entity, _options: { includeSubprojects: boolean }) =>
-      options,
+    async (
+      _entity: Entity,
+      _options: { includeSubprojects: boolean; project?: string },
+    ) => options,
+  ),
+  createWorkPackage: jest.fn(
+    async (
+      _entity: Entity,
+      _request: CreateWorkPackageRequest,
+    ): Promise<CreateWorkPackageResult> => ({
+      id: 101,
+      url: 'https://op.example.com/work_packages/101',
+      responsibleSet: true,
+    }),
+  ),
+  addComment: jest.fn(
+    async (
+      _entity: Entity,
+      _id: number,
+      _comment: string,
+    ): Promise<AddCommentResult> => ({
+      activityId: 1,
+      url: 'https://op.example.com/work_packages/92/activity',
+    }),
+  ),
+  updateStatus: jest.fn(
+    async (
+      _entity: Entity,
+      id: number,
+      status: string,
+    ): Promise<UpdateStatusResult> => ({ id, status }),
   ),
 });
 
@@ -134,7 +170,11 @@ function Address() {
 export async function renderOnEntity(
   Component: ComponentType,
   api: ReturnType<typeof createApi>,
-  setup: { annotations?: Record<string, string>; address?: string } = {},
+  setup: {
+    annotations?: Record<string, string>;
+    address?: string;
+    write?: boolean;
+  } = {},
 ) {
   const entity: Entity = {
     apiVersion: 'backstage.io/v1alpha1',
@@ -150,7 +190,12 @@ export async function renderOnEntity(
     <TestApiProvider
       apis={[
         [openProjectApiRef, api],
-        [configApiRef, new MockConfigApi({})],
+        [
+          configApiRef,
+          new MockConfigApi({
+            openproject: { write: { enabled: setup.write ?? false } },
+          }),
+        ],
       ]}
     >
       <EntityProvider entity={entity}>

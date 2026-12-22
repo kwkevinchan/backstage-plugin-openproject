@@ -15,10 +15,15 @@
  */
 
 import type { BackstageCredentials } from '@backstage/backend-plugin-api';
-import { type CompoundEntityRef } from '@backstage/catalog-model';
+import { CATALOG_FILTER_EXISTS } from '@backstage/catalog-client';
+import {
+  type CompoundEntityRef,
+  stringifyEntityRef,
+} from '@backstage/catalog-model';
 import { InputError, NotFoundError } from '@backstage/errors';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
 import {
+  isOpenProjectResource,
   type OpenProjectConfig,
   openProjectAnnotations,
   readOpenProjectEntityRef,
@@ -83,5 +88,41 @@ export class EntityScopeReader {
       ownProjects: ref.projects,
       queryId: ref.queryId,
     };
+  }
+
+  /** Finds an entity that the caller can read and that names the project. */
+  async findEntityRef(
+    project: string,
+    credentials: BackstageCredentials,
+  ): Promise<string | undefined> {
+    const { catalog, config } = this.options;
+    const names = openProjectAnnotations(config.annotationPrefix);
+    // The annotation can hold several projects, so the catalog cannot
+    // compare it.
+    const { items } = await catalog.getEntities(
+      {
+        filter: {
+          [`metadata.annotations.${names.project}`]: CATALOG_FILTER_EXISTS,
+        },
+        fields: ['kind', 'metadata', 'spec.type'],
+      },
+      { credentials },
+    );
+    const found = items.filter(entity => {
+      try {
+        const ref = readOpenProjectEntityRef(entity, config.annotationPrefix);
+        return (
+          ref?.projects.includes(project) &&
+          (ref.instance ?? config.instance.name) === config.instance.name
+        );
+      } catch {
+        // Wrong annotations; the page of the entity tells what is wrong.
+        return false;
+      }
+    });
+    // Rather the software than the project itself.
+    const best =
+      found.find(entity => !isOpenProjectResource(entity)) ?? found[0];
+    return best && stringifyEntityRef(best);
   }
 }
