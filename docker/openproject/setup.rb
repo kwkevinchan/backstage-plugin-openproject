@@ -1,0 +1,68 @@
+# Settings and accounts of the OpenProject test server. seed.mjs runs this
+# inside the container with `rails runner`; a second run changes nothing.
+#
+# It turns on what a real server needs for the plugins, see README.md.
+
+BOT_TOKEN = "local-development-bot-token".freeze
+ADMIN_TOKEN = "local-development-admin-token".freeze
+
+# The example projects of OpenProject itself.
+Project.where(identifier: %w[demo-project your-scrum-project]).find_each(&:destroy!)
+
+admin = User.admin.active.order(:id).first
+admin.update_columns(force_password_change: false)
+
+# Tokens are stored as a hash, so a known value has to be hashed here.
+def token!(user, value)
+  hashed = Token::API.hash_function(value)
+  return if Token::API.exists?(value: hashed)
+
+  Token::API.create!(user:, value: hashed, data: { token_name: "local development" })
+end
+
+def user!(login, firstname, lastname)
+  User.find_by(login:) || User.new(
+    login:, firstname:, lastname:,
+    mail: "#{login}@example.com",
+    language: "en",
+    status: User.statuses[:active],
+    # Nobody signs in with it; the prefix satisfies the password rules.
+    password: "Aa1!#{SecureRandom.hex(16)}"
+  ).tap do |user|
+    user.password_confirmation = user.password
+    user.save!
+  end
+end
+
+token!(admin, ADMIN_TOKEN)
+
+bot = user!("backstage-bot", "Backstage", "Bot")
+token!(bot, BOT_TOKEN)
+
+user!("dana", "Dana", "Miller")
+user!("robin", "Robin", "Chen")
+
+Group.find_or_create_by!(name: "Platform team")
+
+# New projects get every type, Bug and Feature included.
+TypeVariant.where(is_default_variant: true).update_all(enabled_in_new_projects: true)
+
+# view_project is public: a role made in the web interface has it by itself.
+role = ProjectRole.find_or_initialize_by(name: "Backstage bot")
+role.permissions = %i[
+  view_project
+  view_work_packages
+  add_work_packages
+  edit_work_packages
+  add_work_package_comments
+  view_time_entries
+]
+role.save!
+
+# The bot may make the same status changes as a project member.
+member = ProjectRole.find_by!(name: "Member")
+unless Workflow.exists?(role:)
+  TypeVariant.find_each { |variant| Workflow.copy(variant, member, [variant], [role]) }
+end
+
+puts "setup done"

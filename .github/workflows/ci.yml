@@ -1,0 +1,214 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  boundaries:
+    name: Boundaries and secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+
+      - name: Boundary scanner self test
+        run: node scripts/check-boundaries.test.mjs
+
+      - name: Scan tracked files
+        env:
+          BOUNDARY_DENYLIST: ${{ secrets.BOUNDARY_DENYLIST }}
+        run: node scripts/check-boundaries.mjs --tracked
+
+      - name: Scan commits and diff
+        env:
+          BOUNDARY_DENYLIST: ${{ secrets.BOUNDARY_DENYLIST }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ] \
+            || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo "No usable base commit; scanning the head commit only"
+            BASE_SHA="$(git rev-parse "$HEAD_SHA^" 2>/dev/null || git hash-object -t tree /dev/null)"
+          fi
+          node scripts/check-boundaries.mjs --range "$BASE_SHA..$HEAD_SHA"
+
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  verify:
+    name: Verify (Backstage 1.56)
+    runs-on: ubuntu-latest
+    env:
+      CI: true
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Cache yarn
+        uses: actions/cache@v4
+        with:
+          path: ~/.yarn/berry/cache
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-${{ runner.os }}-
+
+      - name: Install
+        run: yarn install --immutable
+        env:
+          HUSKY: 0
+
+      - name: Constraints
+        run: yarn constraints
+
+      - name: Backstage release pin
+        run: node scripts/pin-backstage-release.mjs --check
+
+      - name: Package metadata
+        run: yarn backstage-cli repo fix --check --publish
+
+      - name: Changeset config
+        run: yarn changeset status --since=HEAD
+
+      - name: Config schema
+        run: yarn backstage-cli config:check --lax
+
+      - name: Prettier
+        run: yarn prettier:check
+
+      - name: Type check
+        run: yarn tsc:full
+
+      # The API reports (report*.api.md) of the published packages must match
+      # their exports. Reads the declarations the type check wrote to
+      # dist-types; run `yarn build:api-reports` and commit the changes.
+      - name: API reports
+        run: yarn build:api-reports:only --ci
+
+      - name: Lint
+        run: yarn backstage-cli repo lint
+
+      - name: Test
+        run: yarn backstage-cli repo test --maxWorkers=2
+
+      - name: Build
+        run: yarn backstage-cli repo build --all
+
+      - name: Clean working tree
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "Working tree is not clean after Verify:" >&2
+            git status --short >&2
+            git diff >&2
+            exit 1
+          fi
+
+  # The tests that need a real OpenProject (*.contract.test.ts).
+  contract:
+    name: Contract (OpenProject 17.9.12)
+    runs-on: ubuntu-latest
+    env:
+      CI: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Cache yarn
+        uses: actions/cache@v4
+        with:
+          path: ~/.yarn/berry/cache
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-${{ runner.os }}-
+
+      - name: Install
+        run: yarn install --immutable
+        env:
+          HUSKY: 0
+
+      - name: Start OpenProject
+        run: yarn openproject:up
+
+      - name: Test
+        env:
+          OPENPROJECT_TEST_URL: http://localhost:8080
+        run: yarn backstage-cli repo test contract
+
+  e2e:
+    name: Smoke (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [app, app-next]
+    env:
+      CI: true
+      NODE_OPTIONS: --max-old-space-size=8192
+      SMOKE_APP: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - name: Cache yarn
+        uses: actions/cache@v4
+        with:
+          path: ~/.yarn/berry/cache
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-${{ runner.os }}-
+
+      - name: Install
+        run: yarn install --immutable
+        env:
+          HUSKY: 0
+
+      - name: Install Playwright browser
+        timeout-minutes: 15
+        run: npx playwright install --with-deps chromium
+
+      - name: Start OpenProject
+        run: yarn openproject:up
+
+      - name: Smoke test
+        run: yarn test:e2e
+
+      - name: Upload screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-${{ matrix.app }}
+          path: |
+            e2e-test-results/
+            e2e-test-report/
+          retention-days: 7

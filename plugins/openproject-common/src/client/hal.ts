@@ -1,0 +1,148 @@
+/*
+ * Copyright 2026 The backstage-plugin-openproject Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * The parts of HAL+JSON that OpenProject uses. The types hold what the
+ * plugins read, not everything the API returns.
+ */
+
+/**
+ * A HAL link. OpenProject sends `href: null` for an empty value, and
+ * `urn:openproject-org:api:v3:undisclosed` for a resource that the token
+ * cannot see.
+ *
+ * @public
+ */
+export interface HalLink {
+  href: string | null;
+  title?: string;
+}
+
+/**
+ * Any resource of the API.
+ *
+ * @public
+ */
+export interface HalResource {
+  _type: string;
+  _links: Record<string, HalLink | HalLink[] | undefined>;
+  _embedded?: Record<string, unknown>;
+}
+
+/**
+ * One page of a collection.
+ *
+ * @public
+ */
+export interface HalCollection<T> extends HalResource {
+  total: number;
+  count: number;
+  pageSize?: number;
+  /** Page number, starts at 1. */
+  offset?: number;
+  _embedded: { elements: T[] };
+}
+
+/**
+ * A text with its rendered form.
+ *
+ * @public
+ */
+export interface HalFormattable {
+  format: string;
+  raw: string | null;
+  html: string;
+}
+
+/**
+ * A project of `/api/v3/projects`.
+ *
+ * @public
+ */
+export interface HalProject extends HalResource {
+  id: number;
+  identifier: string;
+  name: string;
+  active: boolean;
+  public: boolean;
+  description?: HalFormattable;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * A work package.
+ *
+ * @public
+ */
+export interface HalWorkPackage extends HalResource {
+  id: number;
+  subject: string;
+  description?: HalFormattable;
+  startDate?: string | null;
+  dueDate?: string | null;
+  /** Date of a milestone, which has no start and due date. */
+  date?: string | null;
+  percentageDone?: number | null;
+  /** ISO 8601 duration. Only there when the token may see time entries. */
+  spentTime?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * The first link of a relation, or `undefined` when the resource does not
+ * have it or it is empty.
+ *
+ * @public
+ */
+export function halLink(
+  resource: HalResource,
+  rel: string,
+): { href: string; title?: string } | undefined {
+  const value = resource._links[rel];
+  const link = Array.isArray(value) ? value[0] : value;
+  if (!link?.href) return undefined;
+  return link.title === undefined
+    ? { href: link.href }
+    : { href: link.href, title: link.title };
+}
+
+/**
+ * The numeric id at the end of an API path such as `/api/v3/users/5`.
+ * `undefined` for an undisclosed resource and for a link without an id.
+ *
+ * @public
+ */
+export function halLinkId(link: HalLink | undefined): number | undefined {
+  const match = /^\/.*\/(\d+)$/.exec(link?.href?.replace(/[?#].*$/, '') ?? '');
+  return match ? Number(match[1]) : undefined;
+}
+
+/**
+ * A resource that OpenProject embedded in another one.
+ *
+ * @public
+ */
+export function halEmbedded<T extends HalResource>(
+  resource: HalResource,
+  rel: string,
+): T | undefined {
+  const value = resource._embedded?.[rel];
+  return value && typeof value === 'object' && '_links' in value
+    ? (value as T)
+    : undefined;
+}

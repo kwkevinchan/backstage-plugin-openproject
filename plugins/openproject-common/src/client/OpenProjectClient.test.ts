@@ -1,0 +1,123 @@
+/*
+ * Copyright 2026 The backstage-plugin-openproject Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { OpenProjectClient } from './OpenProjectClient';
+
+const setup = (response: Response) => {
+  const fetchMock = jest.fn(
+    async (_url: string, _init: RequestInit) => response,
+  );
+  const client = new OpenProjectClient({
+    baseUrl: 'https://openproject.example.com/',
+    token: 'bot-token',
+    fetch: fetchMock as unknown as typeof fetch,
+  });
+  return { client, fetchMock, url: () => new URL(fetchMock.mock.calls[0][0]) };
+};
+
+const page = { _type: 'Collection', total: 0, _embedded: { elements: [] } };
+
+describe('OpenProjectClient', () => {
+  it('sends the token as the password of the user apikey', async () => {
+    const { client, fetchMock } = setup(Response.json({ id: 1 }));
+
+    await client.getWorkPackage(1);
+
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      'https://openproject.example.com/api/v3/work_packages/1',
+    );
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({
+      accept: 'application/hal+json',
+      authorization: `Basic ${btoa('apikey:bot-token')}`,
+    });
+  });
+
+  it('reads the resources of a project from the workspaces path', async () => {
+    const { client, url } = setup(Response.json(page));
+
+    await client.listWorkPackages({
+      workspace: 'payment-api',
+      includeSubprojects: false,
+      filters: [
+        { field: 'status', operator: 'o' },
+        { field: 'type', operator: '=', values: ['7'] },
+      ],
+      sortBy: [['updatedAt', 'desc']],
+      offset: 2,
+      pageSize: 20,
+    });
+
+    expect(url().pathname).toBe('/api/v3/workspaces/payment-api/work_packages');
+    expect(Object.fromEntries(url().searchParams)).toEqual({
+      filters:
+        '[{"status":{"operator":"o","values":[]}},{"type":{"operator":"=","values":["7"]}}]',
+      sortBy: '[["updatedAt","desc"]]',
+      offset: '2',
+      pageSize: '20',
+      includeSubprojects: 'false',
+    });
+  });
+
+  it('lists work packages of all projects without a workspace', async () => {
+    const { client, url } = setup(Response.json(page));
+
+    await client.listWorkPackages({ includeSubprojects: true, pageSize: 0 });
+
+    expect(url().pathname).toBe('/api/v3/work_packages');
+    expect(url().search).toBe('?pageSize=0&includeSubprojects=true');
+  });
+
+  it('keeps a project name inside its path segment', async () => {
+    const { client, url } = setup(Response.json({ id: 1 }));
+
+    await client.getProject('../users/me?x=');
+
+    expect(url().pathname).toBe('/api/v3/workspaces/..%2Fusers%2Fme%3Fx%3D');
+  });
+
+  it('turns an API error into OpenProjectApiError', async () => {
+    const { client } = setup(
+      Response.json(
+        {
+          _type: 'Error',
+          errorIdentifier: 'urn:openproject-org:api:v3:errors:NotFound',
+          message: 'The requested resource could not be found.',
+        },
+        { status: 404 },
+      ),
+    );
+
+    await expect(client.getWorkPackage(9)).rejects.toMatchObject({
+      name: 'OpenProjectApiError',
+      statusCode: 404,
+      errorIdentifier: 'urn:openproject-org:api:v3:errors:NotFound',
+      message:
+        'OpenProject answered 404 to /work_packages/9: The requested resource could not be found.',
+    });
+  });
+
+  it.each([
+    [new Response('<html>', { status: 502, statusText: 'Bad Gateway' }), 502],
+    [new Response(null, { status: 302, headers: { location: '/login' } }), 302],
+  ])('reports an answer that is not from the API', async (response, status) => {
+    const { client } = setup(response);
+
+    await expect(client.getWorkPackage(9)).rejects.toMatchObject({
+      name: 'OpenProjectApiError',
+      statusCode: status,
+    });
+  });
+});

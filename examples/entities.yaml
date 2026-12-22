@@ -1,0 +1,52 @@
+# Entities linked to the projects of the OpenProject test server, see
+# docker/openproject/seed.mjs.
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: payments
+  title: Payments
+  description: The payments system, planned in the project above its two parts.
+  annotations:
+    openproject.org/project: payments
+spec:
+  owner: guests
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: payment-api
+  title: Payment API
+  description: Linked to one OpenProject project.
+  annotations:
+    openproject.org/project: payment-api
+spec:
+  type: service
+  lifecycle: experimental
+  owner: guests
+  system: payments
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: payment-suite
+  title: Payment suite
+  description: Linked to two OpenProject projects.
+  annotations:
+    openproject.org/project: payment-api,payment-web
+spec:
+  type: website
+  lifecycle: experimental
+  owner: guests
+  system: payments
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: unlinked
+  title: Unlinked service
+  description: Not linked to OpenProject.
+spec:
+  type: service
+  lifecycle: experimental
+  owner: guests
