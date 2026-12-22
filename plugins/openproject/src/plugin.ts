@@ -14,11 +14,65 @@
  * limitations under the License.
  */
 
-import { createPlugin } from '@backstage/core-plugin-api';
+import {
+  createApiFactory,
+  createComponentExtension,
+  createPlugin,
+  createRoutableExtension,
+  discoveryApiRef,
+  fetchApiRef,
+} from '@backstage/core-plugin-api';
+import { OpenProjectBackendClient, openProjectApiRef } from './api';
+import { entityContentRouteRef } from './routes';
 
 /**
  * Frontend plugin for OpenProject.
  *
  * @public
  */
-export const openProjectPlugin = createPlugin({ id: 'openproject' });
+export const openProjectPlugin = createPlugin({
+  id: 'openproject',
+  apis: [
+    createApiFactory({
+      api: openProjectApiRef,
+      deps: { discoveryApi: discoveryApiRef, fetchApi: fetchApiRef },
+      factory: deps => new OpenProjectBackendClient(deps),
+    }),
+  ],
+  routes: { entityContent: entityContentRouteRef },
+});
+
+/**
+ * Card for the overview of an entity: how many work packages there are by
+ * status. Its numbers lead to {@link EntityOpenProjectContent}, so mount
+ * that one too.
+ *
+ * @public
+ */
+export const EntityOpenProjectOverviewCard: () => JSX.Element =
+  openProjectPlugin.provide(
+    createComponentExtension({
+      name: 'EntityOpenProjectOverviewCard',
+      component: {
+        lazy: () =>
+          import('./components/OverviewCard').then(m => m.OverviewCard),
+      },
+    }),
+  );
+
+/**
+ * Tab of an entity with its work packages. Mount it on `/openproject`.
+ *
+ * @public
+ */
+export const EntityOpenProjectContent: () => JSX.Element =
+  openProjectPlugin.provide(
+    createRoutableExtension({
+      name: 'EntityOpenProjectContent',
+      component: () =>
+        import('./components/WorkPackagesContent').then(
+          m => m.WorkPackagesContent,
+        ),
+      mountPoint: entityContentRouteRef,
+    }),
+  );

@@ -14,15 +14,51 @@
  * limitations under the License.
  */
 
-import type { Router } from 'express';
+import type { HttpAuthService } from '@backstage/backend-plugin-api';
+import type { Request, Router } from 'express';
 import PromiseRouter from 'express-promise-router';
+import { parseListQuery } from './listQuery';
+import type { EntityScope, EntityScopeReader } from './scope';
+import type { WorkPackageReader } from './WorkPackageReader';
+
+const ENTITY = '/entity/:kind/:namespace/:name';
 
 /** The HTTP routes of the plugin, under `/api/openproject`. */
-export async function createRouter(): Promise<Router> {
+export async function createRouter(options: {
+  httpAuth: HttpAuthService;
+  scopes: EntityScopeReader;
+  workPackages: WorkPackageReader;
+}): Promise<Router> {
+  const { httpAuth, scopes, workPackages } = options;
   const router = PromiseRouter();
+
+  /** The projects always come from the entity, never from the request. */
+  const scopeOf = async (req: Request): Promise<EntityScope> => {
+    const { kind, namespace, name } = req.params;
+    return scopes.read(
+      { kind, namespace, name },
+      await httpAuth.credentials(req),
+    );
+  };
 
   router.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
+  });
+
+  router.get(`${ENTITY}/summary`, async (req, res) => {
+    const scope = await scopeOf(req);
+    res.json(await workPackages.getSummary(scope, parseListQuery(req.query)));
+  });
+
+  router.get(`${ENTITY}/work-packages`, async (req, res) => {
+    const scope = await scopeOf(req);
+    res.json(
+      await workPackages.listWorkPackages(scope, parseListQuery(req.query)),
+    );
+  });
+
+  router.get(`${ENTITY}/filter-options`, async (req, res) => {
+    res.json(await workPackages.getFilterOptions(await scopeOf(req)));
   });
 
   return router;

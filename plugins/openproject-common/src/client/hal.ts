@@ -104,6 +104,75 @@ export interface HalWorkPackage extends HalResource {
 }
 
 /**
+ * A page of work packages, with the counts of `groupBy` when it was asked for.
+ *
+ * @public
+ */
+export interface HalWorkPackageCollection
+  extends HalCollection<HalWorkPackage> {
+  groups?: {
+    value: string | null;
+    count: number;
+    _links: { valueLink?: HalLink[] };
+  }[];
+}
+
+/**
+ * A status of work packages.
+ *
+ * @public
+ */
+export interface HalStatus extends HalResource {
+  id: number;
+  name: string;
+  isClosed: boolean;
+  color?: string | null;
+}
+
+/**
+ * A type of work packages.
+ *
+ * @public
+ */
+export interface HalType extends HalResource {
+  id: number;
+  name: string;
+}
+
+/**
+ * A version of a project.
+ *
+ * @public
+ */
+export interface HalVersion extends HalResource {
+  id: number;
+  name: string;
+  status: 'open' | 'locked' | 'closed';
+}
+
+/**
+ * A user or a group.
+ *
+ * @public
+ */
+export interface HalPrincipal extends HalResource {
+  _type: 'User' | 'Group' | 'PlaceholderUser';
+  id: number;
+  name: string;
+}
+
+/**
+ * A saved query. Its `results` link has the filters and the order as query
+ * parameters.
+ *
+ * @public
+ */
+export interface HalQuery extends HalResource {
+  id: number;
+  name: string;
+}
+
+/**
  * The first link of a relation, or `undefined` when the resource does not
  * have it or it is empty.
  *

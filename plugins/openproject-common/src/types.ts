@@ -1,0 +1,135 @@
+/*
+ * Copyright 2026 The backstage-plugin-openproject Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/*
+ * The answers of the backend plugin, shared with the frontend plugin.
+ */
+
+/**
+ * A user or a group.
+ *
+ * @public
+ */
+export interface PrincipalDto {
+  kind: 'user' | 'group';
+  id: number;
+  name: string;
+}
+
+/**
+ * An OpenProject project that an entity is linked to.
+ *
+ * @public
+ */
+export interface ProjectDto {
+  id: number;
+  identifier: string;
+  name: string;
+  /** The project in OpenProject. */
+  url: string;
+}
+
+/**
+ * A status of work packages.
+ *
+ * @public
+ */
+export interface StatusDto {
+  id: number;
+  name: string;
+  isClosed: boolean;
+  /** As set in OpenProject, for example `#1098AD`. */
+  color?: string;
+}
+
+/**
+ * A work package in a list.
+ *
+ * @public
+ */
+export interface WorkPackageDto {
+  id: number;
+  subject: string;
+  project: { id: number; identifier: string; name: string };
+  type: string;
+  status: { name: string; isClosed: boolean; color?: string };
+  priority?: string;
+  assignee?: PrincipalDto;
+  /** The first target version. */
+  version?: string;
+  /** Without a subject when the bot cannot see the parent. */
+  parent?: { id: number; subject?: string };
+  /** YYYY-MM-DD */
+  startDate?: string;
+  /** YYYY-MM-DD */
+  dueDate?: string;
+  percentageDone?: number;
+  /** ISO 8601 duration */
+  spentTime?: string;
+  /** ISO 8601 */
+  updatedAt: string;
+  /** The work package in OpenProject. */
+  url: string;
+}
+
+/**
+ * One page of work packages.
+ *
+ * @public
+ */
+export interface WorkPackagePage {
+  items: WorkPackageDto[];
+  total: number;
+  /** Page number, starts at 1. */
+  offset: number;
+  pageSize: number;
+  /** The work packages in OpenProject. */
+  projectUrl: string;
+}
+
+/**
+ * How many work packages there are.
+ *
+ * @public
+ */
+export interface WorkPackageSummary {
+  projects: ProjectDto[];
+  /** The statuses that occur, in the order of OpenProject. */
+  statuses: (StatusDto & { count: number })[];
+  /**
+   * Open work packages with a due date in the past. Missing when the saved
+   * query of the entity filters by due date itself.
+   */
+  overdue?: number;
+  total: number;
+}
+
+/**
+ * The values to filter work packages by.
+ *
+ * @public
+ */
+export interface FilterOptions {
+  statuses: StatusDto[];
+  types: { id: number; name: string }[];
+  assignees: PrincipalDto[];
+  versions: {
+    id: number;
+    name: string;
+    /** Name of the project that shares the version with this one. */
+    sharedBy?: string;
+  }[];
+}

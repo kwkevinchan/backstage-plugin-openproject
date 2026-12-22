@@ -20,7 +20,58 @@
  * @packageDocumentation
  */
 
-import { createFrontendPlugin } from '@backstage/frontend-plugin-api';
+import {
+  compatWrapper,
+  convertLegacyRouteRef,
+} from '@backstage/core-compat-api';
+import {
+  ApiBlueprint,
+  createFrontendPlugin,
+  discoveryApiRef,
+  fetchApiRef,
+} from '@backstage/frontend-plugin-api';
+import {
+  EntityCardBlueprint,
+  EntityContentBlueprint,
+} from '@backstage/plugin-catalog-react/alpha';
+import { OpenProjectBackendClient, openProjectApiRef } from './api';
+import { isOpenProjectAvailable } from './isOpenProjectAvailable';
+import { entityContentRouteRef } from './routes';
+
+const openProjectApi = ApiBlueprint.make({
+  params: defineParams =>
+    defineParams({
+      api: openProjectApiRef,
+      deps: { discoveryApi: discoveryApiRef, fetchApi: fetchApiRef },
+      factory: deps => new OpenProjectBackendClient(deps),
+    }),
+});
+
+const overviewCard = EntityCardBlueprint.makeWithOverrides({
+  name: 'overview',
+  factory: (originalFactory, { apis }) =>
+    originalFactory({
+      filter: entity => isOpenProjectAvailable(entity, { apis }),
+      loader: () =>
+        import('./components/OverviewCard').then(m =>
+          compatWrapper(<m.OverviewCard />),
+        ),
+    }),
+});
+
+const entityContent = EntityContentBlueprint.makeWithOverrides({
+  factory: (originalFactory, { apis }) =>
+    originalFactory({
+      path: 'openproject',
+      title: 'OpenProject',
+      routeRef: convertLegacyRouteRef(entityContentRouteRef),
+      filter: entity => isOpenProjectAvailable(entity, { apis }),
+      loader: () =>
+        import('./components/WorkPackagesContent').then(m =>
+          compatWrapper(<m.WorkPackagesContent />),
+        ),
+    }),
+});
 
 /**
  * Frontend plugin for OpenProject.
@@ -31,4 +82,5 @@ export default createFrontendPlugin({
   pluginId: 'openproject',
   title: 'OpenProject',
   info: { packageJson: () => import('../package.json') },
+  extensions: [openProjectApi, overviewCard, entityContent],
 });

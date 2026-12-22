@@ -1,0 +1,75 @@
+/*
+ * Copyright 2026 The backstage-plugin-openproject Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { InputError } from '@backstage/errors';
+import { z } from 'zod';
+
+/** Which statuses to list: a group of them, or their ids. */
+export type StatusFilter = 'open' | 'closed' | 'all' | number[];
+
+/** What a caller asks for, read from the query string. */
+export interface ListQuery {
+  /** Missing means the default: that of the saved query, or open ones. */
+  status?: StatusFilter;
+  type: number[];
+  assignee: number[];
+  version: number[];
+  /** Part of the subject, or an id. */
+  q?: string;
+  /** Only open work packages with a due date in the past. */
+  overdue: boolean;
+  /** Limits the scope to one of its projects. */
+  project?: string;
+  /** Page number, starts at 1. */
+  offset: number;
+  pageSize?: number;
+}
+
+const list = z
+  .union([z.string(), z.array(z.string())])
+  .transform(value => [value].flat().flatMap(item => item.split(',')));
+
+const ids = list.pipe(
+  z.array(
+    z
+      .string()
+      .regex(/^[1-9]\d{0,9}$/, 'must be a list of ids')
+      .transform(Number),
+  ),
+);
+
+const schema = z.object({
+  status: z.union([z.enum(['open', 'closed', 'all']), ids]).optional(),
+  type: ids.default([]),
+  assignee: ids.default([]),
+  version: ids.default([]),
+  q: z.string().trim().max(200).optional(),
+  overdue: z.enum(['true', 'false']).default('false'),
+  project: z.string().min(1).optional(),
+  offset: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).optional(),
+});
+
+/** Reads the parameters that the summary and the list have in common. */
+export function parseListQuery(query: unknown): ListQuery {
+  const result = schema.safeParse(query);
+  if (!result.success) {
+    const { path, message } = result.error.issues[0];
+    throw new InputError(`Invalid parameter ${path.join('.')}: ${message}`);
+  }
+  const { q, overdue, ...rest } = result.data;
+  return { ...rest, q: q || undefined, overdue: overdue === 'true' };
+}

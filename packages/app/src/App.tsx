@@ -21,6 +21,7 @@ import {
   CatalogIndexPage,
   EntityAboutCard,
   EntityLayout,
+  EntitySwitch,
 } from '@backstage/plugin-catalog';
 import {
   CatalogGraphPage,
@@ -39,7 +40,12 @@ import {
   ScmIntegrationsApi,
   scmIntegrationsApiRef,
 } from '@backstage/integration-react';
-import { openProjectPlugin } from '@kwkevinchan/backstage-plugin-openproject';
+import {
+  EntityOpenProjectContent,
+  EntityOpenProjectOverviewCard,
+  isOpenProjectAvailable,
+  openProjectPlugin,
+} from '@kwkevinchan/backstage-plugin-openproject';
 import { Root } from './components/Root';
 
 const app = createApp({
@@ -67,7 +73,21 @@ const entityPage = (
         <Grid item xs={12} md={6}>
           <EntityCatalogGraphCard height={400} />
         </Grid>
+        <EntitySwitch>
+          <EntitySwitch.Case if={isOpenProjectAvailable}>
+            <Grid item xs={12}>
+              <EntityOpenProjectOverviewCard />
+            </Grid>
+          </EntitySwitch.Case>
+        </EntitySwitch>
       </Grid>
+    </EntityLayout.Route>
+    <EntityLayout.Route
+      path="/openproject"
+      title="OpenProject"
+      if={isOpenProjectAvailable}
+    >
+      <EntityOpenProjectContent />
     </EntityLayout.Route>
   </EntityLayout>
 );

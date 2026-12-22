@@ -21,4 +21,8 @@
  */
 
 export { isOpenProjectAvailable } from './isOpenProjectAvailable';
-export { openProjectPlugin } from './plugin';
+export {
+  EntityOpenProjectContent,
+  EntityOpenProjectOverviewCard,
+  openProjectPlugin,
+} from './plugin';

@@ -1,0 +1,79 @@
+/*
+ * Copyright 2026 The backstage-plugin-openproject Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import {
+  type BackstageCredentials,
+  type BackstageUserPrincipal,
+  createServiceFactory,
+} from '@backstage/backend-plugin-api';
+import {
+  mockCredentials,
+  mockServices,
+  startTestBackend,
+} from '@backstage/backend-test-utils';
+import type { Entity } from '@backstage/catalog-model';
+import type { JsonObject } from '@backstage/types';
+import {
+  catalogServiceRef,
+  type CatalogServiceRequestOptions,
+} from '@backstage/plugin-catalog-node';
+import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
+import openProjectPlugin from '..';
+
+/** May read no entity. */
+export const outsider = mockCredentials.user('user:default/outsider');
+
+export const component = (
+  name: string,
+  annotations?: Record<string, string>,
+): Entity => ({
+  apiVersion: 'backstage.io/v1alpha1',
+  kind: 'Component',
+  metadata: { name, namespace: 'default', annotations },
+  spec: { type: 'service', lifecycle: 'experimental', owner: 'guests' },
+});
+
+/** Starts the plugin with a catalog that hides everything from `outsider`. */
+export async function startOpenProjectBackend(options: {
+  instance: JsonObject;
+  entities: Entity[];
+}) {
+  const catalog = catalogServiceMock({ entities: options.entities });
+  const getEntityByRef = catalog.getEntityByRef.bind(catalog);
+  jest
+    .spyOn(catalog, 'getEntityByRef')
+    .mockImplementation(async (ref, request) => {
+      const { principal } = (request as CatalogServiceRequestOptions)
+        .credentials as BackstageCredentials<BackstageUserPrincipal>;
+      return principal.userEntityRef === outsider.principal.userEntityRef
+        ? undefined
+        : getEntityByRef(ref, request);
+    });
+
+  return startTestBackend({
+    features: [
+      openProjectPlugin,
+      mockServices.rootConfig.factory({
+        data: { openproject: { instances: [options.instance] } },
+      }),
+      createServiceFactory({
+        service: catalogServiceRef,
+        deps: {},
+        factory: () => catalog,
+      }),
+    ],
+  });
+}

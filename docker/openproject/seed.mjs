@@ -337,6 +337,30 @@ async function createWorkPackages(api, projects, versions, principals) {
   }
 }
 
+/** A public query of payment-api: its open bugs and features, oldest first. */
+async function createQuery(api, projects) {
+  const types = await api.links('/types', 'name');
+  const filter = (name, operator, values = []) => ({
+    _links: {
+      filter: link(`/api/v3/queries/filters/${name}`),
+      operator: link(`/api/v3/queries/operators/${operator}`),
+      values: values.map(link),
+    },
+  });
+  await api.request('POST', '/queries', {
+    name: 'Open bugs and features',
+    public: true,
+    filters: [
+      filter('status', 'o'),
+      filter('type', '=', [types.get('Bug'), types.get('Feature')]),
+    ],
+    _links: {
+      project: link(projects.get('payment-api')),
+      sortBy: [link('/api/v3/queries/sort_bys/id-asc')],
+    },
+  });
+}
+
 /** Adds the example data once. Returns false when it is already there. */
 export async function seed(baseUrl, adminToken) {
   const api = new Api(baseUrl, adminToken);
@@ -347,6 +371,7 @@ export async function seed(baseUrl, adminToken) {
   const projects = await createProjects(api, principals);
   const versions = await createVersions(api, projects);
   await createWorkPackages(api, projects, versions, principals);
+  await createQuery(api, projects);
 
   // Only now: a closed version and an archived project take no changes.
   for (const { name, closed } of VERSIONS) {

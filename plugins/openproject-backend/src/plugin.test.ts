@@ -21,11 +21,13 @@ import {
 } from '@backstage/backend-test-utils';
 import request from 'supertest';
 import openProjectPlugin from '.';
+import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 
 const start = (instances: object[]) =>
   startTestBackend({
     features: [
       openProjectPlugin,
+      catalogServiceMock.factory(),
       mockServices.rootConfig.factory({ data: { openproject: { instances } } }),
     ],
   });

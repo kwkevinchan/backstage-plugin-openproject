@@ -16,7 +16,7 @@
     "start:next": "backstage-cli repo start packages/app-next packages/backend",
     "build:backend": "yarn workspace backend build",
     "build:all": "backstage-cli repo build --all",
-    "build:api-reports": "yarn build:api-reports:only --tsc",
+    "build:api-reports": "yarn tsc:full && yarn build:api-reports:only",
     "build:api-reports:only": "backstage-repo-tools api-reports -o ae-wrong-input-file-type,ae-undocumented --validate-release-tags plugins/openproject-common plugins/openproject-backend plugins/openproject plugins/catalog-backend-module-openproject",
     "tsc": "tsc",
     "tsc:full": "tsc --skipLibCheck false --incremental false",

@@ -18,8 +18,14 @@ import {
   coreServices,
   createBackendPlugin,
 } from '@backstage/backend-plugin-api';
-import { readOpenProjectConfig } from '@kwkevinchan/backstage-plugin-openproject-common';
+import { catalogServiceRef } from '@backstage/plugin-catalog-node';
+import {
+  OpenProjectClient,
+  readOpenProjectConfig,
+} from '@kwkevinchan/backstage-plugin-openproject-common';
 import { createRouter } from './router';
+import { EntityScopeReader } from './scope';
+import { WorkPackageReader } from './WorkPackageReader';
 
 /**
  * Backend plugin for OpenProject.
@@ -31,18 +37,33 @@ export const openProjectPlugin = createBackendPlugin({
   register(env) {
     env.registerInit({
       deps: {
+        cache: coreServices.cache,
+        catalog: catalogServiceRef,
         config: coreServices.rootConfig,
+        httpAuth: coreServices.httpAuth,
         httpRouter: coreServices.httpRouter,
         logger: coreServices.logger,
       },
-      async init({ config, httpRouter, logger }) {
+      async init({ cache, catalog, config, httpAuth, httpRouter, logger }) {
         // Reading the section here stops the start when it is invalid.
-        const { instance } = readOpenProjectConfig(config);
+        const openProject = readOpenProjectConfig(config);
+        const { instance } = openProject;
         logger.info(
           `Using OpenProject instance '${instance.name}' at ${instance.baseUrl}`,
         );
 
-        httpRouter.use(await createRouter());
+        httpRouter.use(
+          await createRouter({
+            httpAuth,
+            scopes: new EntityScopeReader({ catalog, config: openProject }),
+            workPackages: new WorkPackageReader({
+              client: new OpenProjectClient(instance),
+              cache,
+              instance,
+              logger,
+            }),
+          }),
+        );
         httpRouter.addAuthPolicy({
           path: '/health',
           allow: 'unauthenticated',

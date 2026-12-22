@@ -57,13 +57,20 @@
   },
   "dependencies": {
     "@backstage/catalog-model": "backstage:^",
+    "@backstage/core-compat-api": "backstage:^",
+    "@backstage/core-components": "backstage:^",
     "@backstage/core-plugin-api": "backstage:^",
+    "@backstage/errors": "backstage:^",
     "@backstage/frontend-plugin-api": "backstage:^",
-    "@kwkevinchan/backstage-plugin-openproject-common": "workspace:^"
+    "@backstage/plugin-catalog-react": "backstage:^",
+    "@backstage/ui": "backstage:^",
+    "@kwkevinchan/backstage-plugin-openproject-common": "workspace:^",
+    "react-use": "^17.2.4"
   },
   "devDependencies": {
     "@backstage/cli": "backstage:^",
     "@backstage/config": "backstage:^",
+    "@backstage/frontend-test-utils": "backstage:^",
     "@backstage/test-utils": "backstage:^",
     "@testing-library/jest-dom": "^6.0.0",
     "@testing-library/react": "^14.0.0",
