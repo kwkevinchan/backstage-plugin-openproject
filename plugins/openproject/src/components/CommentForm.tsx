@@ -47,7 +47,7 @@ export function CommentForm(props: {
     <Flex direction="column" gap="2" align="start">
       <TextAreaField
         label="New comment"
-        description="Markdown. OpenProject shows the account of Backstage as the author, and your name below the comment."
+        description="Markdown. OpenProject shows the account of Backstage as the author, and your name above the comment."
         value={text}
         onChange={setText}
         style={{ width: '100%' }}

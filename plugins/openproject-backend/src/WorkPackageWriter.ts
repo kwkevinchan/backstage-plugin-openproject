@@ -54,13 +54,16 @@ const escapeMarkdown = (text: string): string =>
   text.replace(/\s+/g, ' ').replace(/[\\`*_{}[\]<>()#@!|~]/g, '\\$&');
 
 /**
- * Adds who is behind a text. OpenProject shows only the bot, so without this
- * nobody could tell.
+ * Puts who is behind a text above it. OpenProject shows only the bot, so
+ * without this nobody could tell.
+ *
+ * It comes first because a text can hide what follows it, for example with
+ * the start of a comment or of a code block, and then name somebody else.
  */
 const sign = (text: string | undefined, verb: string, author: Author) =>
   [
-    text?.trim(),
     `_${verb} by ${escapeMarkdown(author.label)} through Backstage._`,
+    text?.trim(),
   ]
     .filter(Boolean)
     .join('\n\n');

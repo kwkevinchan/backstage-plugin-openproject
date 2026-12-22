@@ -24,7 +24,7 @@ import type { CatalogService } from '@backstage/plugin-catalog-node';
 
 /** Who is behind a write. In OpenProject the bot does all of them. */
 export interface Author {
-  /** For the last line of a description or a comment. */
+  /** For the first line of a description or a comment. */
   label: string;
   /** The person to make accountable. */
   email?: string;

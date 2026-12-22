@@ -297,7 +297,7 @@ describe('writes', () => {
       expect(sent).toEqual({
         subject: 'Rotate the keys',
         description: {
-          raw: 'All of them.\n\n_Created by Dana \\*M\\* through Backstage._',
+          raw: '_Created by Dana \\*M\\* through Backstage._\n\nAll of them.',
         },
         dueDate: '2027-01-05',
         _links: {
@@ -467,7 +467,7 @@ describe('writes', () => {
       });
       expect(written()[0].body).toEqual({
         comment: {
-          raw: 'Looks **good**\n\n_Commented by Dana \\*M\\* through Backstage._',
+          raw: '_Commented by Dana \\*M\\* through Backstage._\n\nLooks **good**',
         },
       });
     });
@@ -481,7 +481,7 @@ describe('writes', () => {
 
       expect(written()[0].body).toEqual({
         comment: {
-          raw: 'It failed.\n\n_Commented by the plugin temporal through Backstage._',
+          raw: '_Commented by the plugin temporal through Backstage._\n\nIt failed.',
         },
       });
     });

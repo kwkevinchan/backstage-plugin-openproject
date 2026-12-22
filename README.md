@@ -123,12 +123,12 @@ catalog. OpenProject has no way to create a work package for somebody else, so
 the bot account is the author of everything. To keep track of the person, the
 plugin
 
-- adds the line _Created by &lt;name&gt; through Backstage._ to the description, and
+- adds the line _Created by &lt;name&gt; through Backstage._ above the description, and
 - makes them _Accountable_ for the new work package. It looks for a member of
   the project with the email address of the `User` entity. When there is none,
   the work package is created without, and the page says so.
 
-A comment ends with _Commented by &lt;name&gt; through Backstage._ A change of
+A comment starts with _Commented by &lt;name&gt; through Backstage._ A change of
 status shows only the bot account.
 
 ### Actions

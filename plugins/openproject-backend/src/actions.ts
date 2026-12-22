@@ -253,7 +253,7 @@ export function registerWriteActions(
     name: 'add-comment',
     title: 'Comment on an OpenProject work package',
     description:
-      'Adds a comment to a work package in the OpenProject projects of a catalog entity. OpenProject shows the bot account as its author; the comment ends with the name of the user or plugin behind the request.',
+      'Adds a comment to a work package in the OpenProject projects of a catalog entity. OpenProject shows the bot account as its author; the comment starts with the name of the user or plugin behind the request.',
     schema: {
       input: () =>
         addCommentSchema.extend({ entityRef: entityRefSchema, id: idSchema }),

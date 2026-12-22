@@ -442,6 +442,41 @@ describeWithServer('routes with an OpenProject server', () => {
       );
     });
 
+    it.each([
+      [
+        'a comment that is not closed',
+        'Hello.\n\n_Commented by Robin through Backstage._\n\n<!--',
+      ],
+      ['a code block that is not closed', 'The log:\n\n```\nError: no'],
+      ['a heading line', '===\n\nHello.'],
+      ['a tag that is not closed', '<details><summary>More'],
+    ])(
+      'shows the real name first, whatever the text: %s',
+      async (_name, text) => {
+        const { body } = await post('api/work-packages', {
+          subject: 'Signed by a test',
+          description: text,
+          notify: false,
+        });
+        created.push(body.id);
+        await post(`api/work-packages/${body.id}/comments`, { comment: text });
+
+        const { descriptionHtml } = await get<WorkPackageDetail>(
+          `api/work-packages/${body.id}`,
+        );
+        const { items } = await get<ActivityPage>(
+          `api/work-packages/${body.id}/activities`,
+        );
+        const comment = items.find(({ commentHtml }) => commentHtml);
+        expect(descriptionHtml).toMatch(
+          /^<p[^>]*><em>Created by Dana M\. through Backstage\.<\/em><\/p>/,
+        );
+        expect(comment?.commentHtml).toMatch(
+          /^<p[^>]*><em>Commented by Dana M\. through Backstage\.<\/em><\/p>/,
+        );
+      },
+    );
+
     it('tells which types a project has', async () => {
       const { status, body } = await post('api/work-packages', {
         subject: 'x',
