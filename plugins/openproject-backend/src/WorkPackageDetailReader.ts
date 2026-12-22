@@ -52,7 +52,7 @@ export class WorkPackageDetailReader {
     );
     // Only the work package itself tells its project. One outside the scope
     // looks the same as one that does not exist.
-    const projects = await this.source.getProjects(scope.projects);
+    const projects = await this.source.getProjectsOf(scope);
     if (!projects.some(project => project.id === detail.project.id)) {
       throw new NotFoundError(notFoundText(id));
     }

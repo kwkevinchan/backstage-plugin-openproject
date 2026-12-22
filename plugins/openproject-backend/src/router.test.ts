@@ -279,6 +279,15 @@ describe('routes', () => {
         },
         projectResource('web', 'api'),
         projectResource('api'),
+        // The catalog still has a subproject that is gone from OpenProject.
+        {
+          ...annotated('stale', 'api'),
+          relations: [
+            { type: 'trackedIn', targetRef: 'resource:default/parent' },
+          ],
+        },
+        projectResource('parent', 'gone', 'web'),
+        projectResource('gone'),
         annotated('elsewhere', 'api', { 'openproject.org/instance': 'other' }),
       ],
     });
@@ -388,6 +397,24 @@ describe('routes', () => {
 
   it('opens a work package of a subproject', async () => {
     expect((await get('suite/work-packages/92')).status).toBe(200);
+  });
+
+  it('leaves out a subproject that is gone from OpenProject', async () => {
+    const statusOf = async (path: string) => (await get(path)).status;
+
+    // The work package of the entity itself opens, and so does its activity.
+    expect(await statusOf('stale/work-packages/92')).toBe(200);
+    expect(await statusOf('stale/work-packages/92/activities')).toBe(200);
+    for (const path of ['work-packages', 'summary', 'filter-options']) {
+      expect(await statusOf(`stale/${path}?includeSubprojects=true`)).toBe(200);
+    }
+    expect(JSON.parse(lastList().get('filters')!)).toContainEqual({
+      project: { operator: '=', values: ['37', '38'] },
+    });
+
+    // Only when it is not found. Any other answer is a problem to see.
+    fake.failWith = 403;
+    expect(await statusOf('stale/work-packages/92')).toBe(502);
   });
 
   it('collects the filter options of all projects', async () => {

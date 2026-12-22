@@ -32,6 +32,8 @@ export interface EntityScope {
    * their subprojects when the caller asked for them.
    */
   projects: string[];
+  /** Identifiers of the projects in the annotation alone. */
+  ownProjects: string[];
   queryId?: number;
 }
 
@@ -78,6 +80,7 @@ export class EntityScopeReader {
       : [];
     return {
       projects: [...new Set([...ref.projects, ...subprojects])],
+      ownProjects: ref.projects,
       queryId: ref.queryId,
     };
   }
