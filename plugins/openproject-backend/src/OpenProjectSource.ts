@@ -102,13 +102,31 @@ export class OpenProjectSource {
     );
   }
 
+  /** Makes the name of the project out of date too. */
+  async markProjectEdited(project: {
+    id: number;
+    identifier: string;
+  }): Promise<void> {
+    await Promise.all([
+      this.cache.delete(`${this.instance.name}:project:${project.identifier}`),
+      this.markProjectChanged(project.id),
+    ]);
+  }
+
   /** Makes everything about the work package out of date, lists included. */
   async markWorkPackageChanged(id: number, projectId: number): Promise<void> {
     await Promise.all([
       this.cache.delete(`${this.instance.name}:detail:${id}`),
+      this.markCommentsChanged(id),
+      this.markProjectChanged(projectId),
+    ]);
+  }
+
+  /** Makes the activity of the work package out of date. */
+  async markCommentsChanged(id: number): Promise<void> {
+    await Promise.all([
       this.cache.delete(`${this.instance.name}:activities:${id}`),
       this.cache.delete(`${this.instance.name}:comments:${id}`),
-      this.markProjectChanged(projectId),
     ]);
   }
 

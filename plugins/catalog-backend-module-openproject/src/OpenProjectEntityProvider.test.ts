@@ -18,12 +18,14 @@ import { mockServices } from '@backstage/backend-test-utils';
 import type { Entity } from '@backstage/catalog-model';
 import { ConfigReader } from '@backstage/config';
 import type { JsonObject } from '@backstage/types';
+import type { EventsServiceSubscribeOptions } from '@backstage/plugin-events-node';
 import type { EntityProviderConnection } from '@backstage/plugin-catalog-node';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import {
   type HalProject,
   type OpenProjectClient,
   type OpenProjectListOptions,
+  type OpenProjectProjectEvent,
   readOpenProjectConfig,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { projectsOf } from './__testUtils__/projects';
@@ -74,11 +76,13 @@ function setup(options: {
   );
   const logger = mockServices.logger.mock();
   const run = jest.fn();
+  const subscribe = jest.fn<Promise<void>, [EventsServiceSubscribeOptions]>();
   const provider = new OpenProjectEntityProvider({
     auth: mockServices.auth(),
     catalog: catalogServiceMock({ entities: options.catalog }),
     client: { listProjects } as unknown as OpenProjectClient,
     config: readProviderConfig(config, 'default')!,
+    events: { subscribe, publish: jest.fn() },
     logger,
     openProject: readOpenProjectConfig(config),
     taskRunner: { run },
@@ -95,6 +99,13 @@ function setup(options: {
     logger,
     provider,
     run,
+    /** Connects, and hands over an event of the webhook. */
+    sendEvent: async (event: OpenProjectProjectEvent) => {
+      await provider.connect(connection);
+      const [{ topics, onEvent }] = subscribe.mock.calls[0];
+      expect(topics).toEqual(['openproject.webhook']);
+      await onEvent({ topic: topics[0], eventPayload: event });
+    },
     refresh: async (): Promise<Entity[]> => {
       await provider.refresh(connection);
       const [mutation] = applyMutation.mock.lastCall!;
@@ -286,6 +297,81 @@ describe('OpenProjectEntityProvider', () => {
 
     it('is not set by default', async () => {
       expect(await systems({})).toEqual([undefined, undefined]);
+    });
+  });
+
+  describe('after an event of the webhook', () => {
+    const projects = projectsOf('top', 'top/shop', 'top/shop/api', 'other');
+    const provider = {
+      structure: [{ project: 'top', entity: 'group:default/division' }],
+      filter: { exclude: ['other'] },
+    };
+    const catalog = [entity('Group', 'division')];
+    const locationKey = 'openproject-provider:default';
+
+    it('replaces only the entity of the project', async () => {
+      const { applyMutation, sendEvent } = setup({
+        projects,
+        provider,
+        catalog,
+      });
+
+      await sendEvent({ instance: 'default', projectId: 3 });
+
+      expect(applyMutation).toHaveBeenCalledTimes(1);
+      const [{ type, added, removed }] = applyMutation.mock.calls[0];
+      expect({ type, removed }).toEqual({ type: 'delta', removed: [] });
+      expect(added).toEqual([
+        {
+          locationKey,
+          entity: expect.objectContaining({
+            metadata: expect.objectContaining({ name: 'api', title: 'API' }),
+            // From the projects above, as in a full import.
+            spec: expect.objectContaining({
+              owner: 'group:default/division',
+            }),
+          }),
+        },
+      ]);
+    });
+
+    it('removes the entity of a project that does not count any more', async () => {
+      const { applyMutation, sendEvent } = setup({ projects, provider });
+
+      await sendEvent({ instance: 'default', projectId: 4 });
+
+      expect(applyMutation).toHaveBeenCalledWith({
+        type: 'delta',
+        added: [],
+        removed: [{ entityRef: 'resource:default/other', locationKey }],
+      });
+    });
+
+    it('does nothing for a project that the bot cannot see', async () => {
+      const { applyMutation, sendEvent } = setup({ projects });
+
+      await sendEvent({ instance: 'default', projectId: 99 });
+      expect(applyMutation).not.toHaveBeenCalled();
+    });
+
+    it('ignores another instance', async () => {
+      const { listProjects, sendEvent } = setup({ projects });
+
+      await sendEvent({ instance: 'second', projectId: 1 });
+
+      expect(listProjects).not.toHaveBeenCalled();
+    });
+
+    it('waits for the next import when OpenProject does not answer', async () => {
+      const { applyMutation, listProjects, logger, sendEvent } = setup({
+        projects,
+      });
+      listProjects.mockRejectedValue(new Error('down'));
+
+      await sendEvent({ instance: 'default', projectId: 1 });
+
+      expect(applyMutation).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledTimes(1);
     });
   });
 });

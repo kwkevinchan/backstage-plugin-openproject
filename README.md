@@ -39,6 +39,7 @@ openproject:
     - name: default
       baseUrl: https://openproject.example.com
       token: ${OPENPROJECT_TOKEN} # API token of a bot account
+      webhookSecret: ${OPENPROJECT_WEBHOOK_SECRET} # optional, see Webhook
 ```
 
 The full list of options is in
@@ -106,6 +107,45 @@ catalog:
 
 **Include subprojects** in the table adds the projects below as the catalog
 knows them, so what the import leaves out stays out.
+
+### Webhook
+
+Backstage keeps the answers of OpenProject for 60 seconds, and imports the
+projects on a schedule. With a webhook, a change in OpenProject shows at once:
+
+1. Set `webhookSecret` to a long random text.
+2. In OpenProject, open _Administration → API and webhooks → Webhooks_ and add
+   one with the address
+   `https://backstage.example.com/api/openproject/webhook/default`, where
+   `default` is the name of the instance, and the same text as _Signature
+   secret_.
+3. Select the events _Created_ and _Updated_ of projects and of work packages,
+   and the comments of work packages. Leave _Internal comment_ out: the plugin
+   does not show those.
+
+The backend takes only requests that are signed with the secret. Without
+`webhookSecret` the address does not exist.
+
+Two settings of OpenProject matter:
+
+- It waits before it sends the change of a work package, 5 minutes by default,
+  to send several changes as one. _Administration → Emails and
+  notifications → Aggregation_ sets the time.
+- It sends nothing to a private IP address. When Backstage has one, add it to
+  the environment variable `OPENPROJECT_SSRF__PROTECTION__IP__ALLOWLIST` of
+  OpenProject.
+
+A new project comes at once only when the bot can see it from the start: when
+it is public, or created by the bot. OpenProject sends nothing when somebody
+adds the bot to it, so another one comes with the schedule of the import, or
+when the project is changed again.
+
+When the backend of Backstage runs more than once, one of them gets the
+webhook. For the others to know, Backstage needs a shared cache store, such as
+Redis. Without one they keep their answers until the time in the cache ends.
+
+OpenProject sends nothing when something is deleted. The schedule of the
+import and the time in the cache take care of that.
 
 ### Changing work packages
 

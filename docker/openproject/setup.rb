@@ -5,6 +5,7 @@
 
 BOT_TOKEN = "local-development-bot-token".freeze
 ADMIN_TOKEN = "local-development-admin-token".freeze
+WEBHOOK_SECRET = "local-development-webhook-secret".freeze
 
 # The example projects of OpenProject itself.
 Project.where(identifier: %w[demo-project your-scrum-project]).find_each(&:destroy!)
@@ -65,6 +66,26 @@ global_role.permissions = %i[view_user_email]
 global_role.save!
 unless Member.exists?(principal: bot, project_id: nil)
   Member.create!(principal: bot, project: nil, roles: [global_role])
+end
+
+# One for the development backend and one for the contract tests.
+{ "Backstage" => 7007, "Backstage tests" => 7017 }.each do |name, port|
+  webhook = Webhooks::Webhook.find_or_initialize_by(name:)
+  webhook.update!(
+    url: "http://host.docker.internal:#{port}/api/openproject/webhook/default",
+    description: "Tells Backstage about changes",
+    secret: WEBHOOK_SECRET,
+    all_projects: true,
+    enabled: true
+  )
+  webhook.event_names = %w[
+    project:created
+    project:updated
+    work_package:created
+    work_package:updated
+    work_package_comment:comment
+  ]
+  webhook.save!
 end
 
 # The bot may make the same status changes as a project member.

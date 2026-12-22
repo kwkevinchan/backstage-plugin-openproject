@@ -20,6 +20,7 @@ import {
 } from '@backstage/backend-plugin-api';
 import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
+import { eventsServiceRef } from '@backstage/plugin-events-node';
 import {
   OpenProjectClient,
   readOpenProjectConfig,
@@ -29,6 +30,7 @@ import { AuthorReader } from './author';
 import { OpenProjectSource } from './OpenProjectSource';
 import { createRouter } from './router';
 import { EntityScopeReader } from './scope';
+import { createWebhookRouter } from './webhook';
 import { WorkPackageDetailReader } from './WorkPackageDetailReader';
 import { WorkPackageReader } from './WorkPackageReader';
 import { WorkPackageWriter } from './WorkPackageWriter';
@@ -49,6 +51,7 @@ export const openProjectPlugin = createBackendPlugin({
         cache: coreServices.cache,
         catalog: catalogServiceRef,
         config: coreServices.rootConfig,
+        events: eventsServiceRef,
         httpAuth: coreServices.httpAuth,
         httpRouter: coreServices.httpRouter,
         logger: coreServices.logger,
@@ -59,6 +62,7 @@ export const openProjectPlugin = createBackendPlugin({
         cache,
         catalog,
         config,
+        events,
         httpAuth,
         httpRouter,
         logger,
@@ -98,6 +102,21 @@ export const openProjectPlugin = createBackendPlugin({
           registerWriteActions(actionsRegistry, writes);
         }
 
+        if (instance.webhookSecret) {
+          // First, because the other routes read the body as JSON.
+          httpRouter.use(
+            createWebhookRouter({
+              secret: instance.webhookSecret,
+              source,
+              events,
+              logger,
+            }),
+          );
+          httpRouter.addAuthPolicy({
+            path: '/webhook',
+            allow: 'unauthenticated',
+          });
+        }
         httpRouter.use(
           await createRouter({
             httpAuth,

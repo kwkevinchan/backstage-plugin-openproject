@@ -36,6 +36,10 @@ import {
   type CatalogServiceRequestOptions,
 } from '@backstage/plugin-catalog-node';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
+import {
+  type EventsService,
+  eventsServiceRef,
+} from '@backstage/plugin-events-node';
 import openProjectPlugin from '..';
 
 /** May read no entity. */
@@ -77,6 +81,8 @@ export async function startOpenProjectBackend(options: {
   write?: JsonObject;
   /** Receives the actions of the plugin. */
   actions?: ActionsRegistryService;
+  /** Receives the events of the plugin. */
+  events?: EventsService;
 }) {
   const catalog = catalogServiceMock({ entities: options.entities });
   const getEntityByRef = catalog.getEntityByRef.bind(catalog);
@@ -117,6 +123,15 @@ export async function startOpenProjectBackend(options: {
         deps: {},
         factory: () => catalog,
       }),
+      ...(options.events
+        ? [
+            createServiceFactory({
+              service: eventsServiceRef,
+              deps: {},
+              factory: () => options.events!,
+            }),
+          ]
+        : []),
       createServiceFactory({
         service: actionsRegistryServiceRef,
         deps: {},

@@ -25,6 +25,8 @@ services:
       OPENPROJECT_SEED__DEMO__DATA: 'false'
       # Webhooks wait until the journal of a change is complete.
       OPENPROJECT_JOURNAL__AGGREGATION__TIME__MINUTES: '0'
+      # OpenProject sends no webhook to a private address that is not listed.
+      OPENPROJECT_SSRF__PROTECTION__IP__ALLOWLIST: 172.16.0.0/12 192.168.0.0/16 10.0.0.0/8
     volumes:
       - ./setup.rb:/setup.rb:ro
     healthcheck:

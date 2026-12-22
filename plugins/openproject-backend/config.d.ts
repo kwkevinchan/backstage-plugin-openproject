@@ -36,7 +36,8 @@ export interface Config {
        */
       token: string;
       /**
-       * Secret of the webhook in OpenProject.
+       * Secret that OpenProject signs its webhook with. Without it, the plugin
+       * takes no webhook.
        * @visibility secret
        */
       webhookSecret?: string;

@@ -61,5 +61,6 @@ openproject:
     - name: default
       baseUrl: ${OPENPROJECT_BASE_URL:-http://localhost:8080}
       token: ${OPENPROJECT_TOKEN:-local-development-bot-token}
+      webhookSecret: ${OPENPROJECT_WEBHOOK_SECRET:-local-development-webhook-secret}
   write:
     enabled: true

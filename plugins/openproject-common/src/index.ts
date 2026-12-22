@@ -25,4 +25,5 @@ export * from './annotations';
 export * from './catalog';
 export * from './client';
 export * from './config';
+export * from './events';
 export * from './types';

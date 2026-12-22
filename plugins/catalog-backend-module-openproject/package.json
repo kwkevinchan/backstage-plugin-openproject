@@ -42,6 +42,7 @@
     "@backstage/config": "backstage:^",
     "@backstage/errors": "backstage:^",
     "@backstage/plugin-catalog-node": "backstage:^",
+    "@backstage/plugin-events-node": "backstage:^",
     "@kwkevinchan/backstage-plugin-openproject-common": "workspace:^"
   },
   "devDependencies": {
@@ -50,6 +51,7 @@
     "@backstage/cli": "backstage:^",
     "@backstage/plugin-catalog-backend": "backstage:^",
     "@backstage/types": "backstage:^",
+    "@kwkevinchan/backstage-plugin-openproject-backend": "workspace:^",
     "@types/supertest": "^2.0.12",
     "supertest": "^6.2.4"
   },
