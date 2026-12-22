@@ -6,6 +6,13 @@
 import { ApiHolder } from '@backstage/core-plugin-api';
 import { BackstagePlugin } from '@backstage/core-plugin-api';
 import type { Entity } from '@backstage/catalog-model';
+import { RouteRef } from '@backstage/core-plugin-api';
+
+// @public
+export const EntityOpenProjectContent: () => JSX.Element;
+
+// @public
+export const EntityOpenProjectOverviewCard: () => JSX.Element;
 
 // @public
 export function isOpenProjectAvailable(
@@ -16,5 +23,11 @@ export function isOpenProjectAvailable(
 ): boolean;
 
 // @public
-export const openProjectPlugin: BackstagePlugin<{}, {}, {}>;
+export const openProjectPlugin: BackstagePlugin<
+  {
+    entityContent: RouteRef<undefined>;
+  },
+  {},
+  {}
+>;
 ```

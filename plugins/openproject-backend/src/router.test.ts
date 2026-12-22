@@ -1,0 +1,344 @@
+/*
+ * Copyright 2026 The backstage-plugin-openproject Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { mockCredentials } from '@backstage/backend-test-utils';
+import request from 'supertest';
+import {
+  component,
+  outsider,
+  startOpenProjectBackend,
+} from './__testUtils__/backend';
+
+const collection = (elements: object[], extra: object = {}) => ({
+  _type: 'Collection',
+  total: elements.length,
+  count: elements.length,
+  _embedded: { elements },
+  _links: {},
+  ...extra,
+});
+
+const project = (id: number, identifier: string) => ({
+  _type: 'Project',
+  id,
+  identifier,
+  name: identifier.toUpperCase(),
+  _links: {},
+});
+
+const workPackage = {
+  _type: 'WorkPackage',
+  id: 92,
+  subject: 'Add the refund endpoint',
+  dueDate: '2026-01-15',
+  percentageDone: 40,
+  spentTime: 'PT2H',
+  createdAt: '2026-12-01T00:00:00Z',
+  updatedAt: '2026-12-02T00:00:00Z',
+  _links: {
+    project: { href: '/api/v3/projects/37', title: 'API' },
+    type: { href: '/api/v3/types/4', title: 'Feature' },
+    status: { href: '/api/v3/statuses/7', title: 'In progress' },
+    priority: { href: '/api/v3/priorities/8', title: 'Normal' },
+    assignee: { href: '/api/v3/groups/8', title: 'Platform team' },
+    targetVersions: [{ href: '/api/v3/versions/17', title: '2.0' }],
+    parent: { href: '/api/v3/work_packages/86', title: 'Launch' },
+  },
+};
+
+/** A stand-in for OpenProject that counts the requests. */
+class FakeOpenProject {
+  readonly requests: URL[] = [];
+  /** Answers every request with this status when it is set. */
+  failWith?: number;
+  private server!: Server;
+
+  async start(): Promise<string> {
+    this.server = createServer((req, res) => {
+      const url = new URL(req.url!, 'http://fake');
+      this.requests.push(url);
+      const body = this.failWith ? undefined : this.answer(url);
+      res.statusCode = this.failWith ?? (body ? 200 : 404);
+      res.setHeader('content-type', 'application/hal+json');
+      res.end(JSON.stringify(body ?? { _type: 'Error', message: 'secret' }));
+    });
+    await new Promise<void>(resolve => {
+      this.server.listen(0, '127.0.0.1', resolve);
+    });
+    return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+  }
+
+  stop() {
+    this.server.close();
+  }
+
+  private answer(url: URL): object | undefined {
+    switch (url.pathname.slice('/api/v3'.length)) {
+      case '/workspaces/api':
+        return project(37, 'api');
+      case '/workspaces/web':
+        return project(38, 'web');
+      case '/statuses':
+        return collection([
+          { id: 1, name: 'New', isClosed: false, color: '#1098AD' },
+          { id: 7, name: 'In progress', isClosed: false, color: '#CC5DE8' },
+          { id: 12, name: 'Closed', isClosed: true, color: null },
+        ]);
+      case '/workspaces/37/types':
+      case '/workspaces/38/types':
+        return collection([{ id: 4, name: 'Feature' }]);
+      case '/workspaces/37/available_assignees':
+        return collection([
+          { _type: 'User', id: 6, name: 'Dana Miller' },
+          { _type: 'Group', id: 8, name: 'Platform team' },
+        ]);
+      case '/workspaces/38/available_assignees':
+        return collection([{ _type: 'User', id: 6, name: 'Dana Miller' }]);
+      case '/workspaces/37/versions':
+        return collection([
+          {
+            id: 17,
+            name: '2.0',
+            _links: {
+              definingProject: {
+                href: '/api/v3/projects/36',
+                title: 'Payments',
+              },
+            },
+          },
+          {
+            id: 18,
+            name: '1.4',
+            _links: { definingProject: { href: '/api/v3/projects/37' } },
+          },
+        ]);
+      case '/workspaces/38/versions':
+        return collection([]);
+      case '/work_packages':
+        if (url.searchParams.get('groupBy') === 'status') {
+          const group = (id: number, count: number) => ({
+            value: String(id),
+            count,
+            _links: { valueLink: [{ href: `/api/v3/statuses/${id}` }] },
+          });
+          return collection([], {
+            total: 9,
+            groups: [group(12, 3), group(1, 6)],
+          });
+        }
+        if (url.searchParams.get('pageSize') === '0') {
+          return collection([], { total: 2 });
+        }
+        return collection([workPackage], { total: 41 });
+      default:
+        return undefined;
+    }
+  }
+}
+
+describe('routes', () => {
+  const fake = new FakeOpenProject();
+  let baseUrl: string;
+  let server: Server;
+
+  const get = (path: string, credentials = mockCredentials.user()) =>
+    request(server)
+      .get(`/api/openproject/entity/component/default/${path}`)
+      .set(
+        'authorization',
+        mockCredentials.user.header(credentials.principal.userEntityRef),
+      );
+
+  beforeAll(async () => {
+    baseUrl = await fake.start();
+  });
+  afterAll(() => fake.stop());
+
+  beforeEach(async () => {
+    fake.requests.length = 0;
+    fake.failWith = undefined;
+    const annotated = (name: string, value: string, extra = {}) =>
+      component(name, { 'openproject.org/project': value, ...extra });
+    const backend = await startOpenProjectBackend({
+      instance: { baseUrl, token: 'bot-token', pageSize: 50 },
+      entities: [
+        component('unlinked'),
+        annotated('api', 'api'),
+        annotated('both', 'api,web'),
+        annotated('gone', 'gone'),
+        annotated('elsewhere', 'api', { 'openproject.org/instance': 'other' }),
+      ],
+    });
+    server = backend.server as unknown as Server;
+  });
+
+  const lastList = () =>
+    fake.requests.filter(url => url.pathname.endsWith('/work_packages')).at(-1)!
+      .searchParams;
+
+  it('sums up an entity', async () => {
+    const { status, body } = await get('api/summary');
+
+    expect(status).toBe(200);
+    expect(body).toEqual({
+      projects: [
+        {
+          id: 37,
+          identifier: 'api',
+          name: 'API',
+          url: `${baseUrl}/projects/api`,
+        },
+      ],
+      statuses: [
+        { id: 1, name: 'New', isClosed: false, color: '#1098AD', count: 6 },
+        { id: 12, name: 'Closed', isClosed: true, count: 3 },
+      ],
+      overdue: 2,
+      total: 9,
+    });
+  });
+
+  it('lists work packages as plain objects', async () => {
+    const { status, body } = await get('api/work-packages');
+
+    expect(status).toBe(200);
+    expect(body).toEqual({
+      items: [
+        {
+          id: 92,
+          subject: 'Add the refund endpoint',
+          project: { id: 37, identifier: 'api', name: 'API' },
+          type: 'Feature',
+          status: { name: 'In progress', isClosed: false, color: '#CC5DE8' },
+          priority: 'Normal',
+          assignee: { kind: 'group', id: 8, name: 'Platform team' },
+          version: '2.0',
+          parent: { id: 86, subject: 'Launch' },
+          dueDate: '2026-01-15',
+          percentageDone: 40,
+          spentTime: 'PT2H',
+          updatedAt: '2026-12-02T00:00:00Z',
+          url: `${baseUrl}/work_packages/92`,
+        },
+      ],
+      total: 41,
+      offset: 1,
+      pageSize: 20,
+      projectUrl: `${baseUrl}/projects/api/work_packages`,
+    });
+    expect(lastList().get('includeSubprojects')).toBe('false');
+    expect(lastList().get('sortBy')).toBe('[["updatedAt","desc"]]');
+    // Open ones, when the caller names no status.
+    expect(JSON.parse(lastList().get('filters')!)).toEqual([
+      { project: { operator: '=', values: ['37'] } },
+      { status: { operator: '=', values: ['1', '7'] } },
+    ]);
+  });
+
+  it('reads all projects of an entity with one request', async () => {
+    const { body } = await get('both/work-packages?status=all&pageSize=500');
+
+    expect(body.projectUrl).toBe(`${baseUrl}/work_packages`);
+    expect(body.pageSize).toBe(50);
+    expect(JSON.parse(lastList().get('filters')!)).toEqual([
+      { project: { operator: '=', values: ['37', '38'] } },
+    ]);
+  });
+
+  it('limits an entity to one of its projects', async () => {
+    await get('both/work-packages?status=all&project=api');
+    expect(JSON.parse(lastList().get('filters')!)).toEqual([
+      { project: { operator: '=', values: ['37'] } },
+    ]);
+
+    expect((await get('api/work-packages?project=web')).status).toBe(404);
+  });
+
+  it('collects the filter options of all projects', async () => {
+    const { body } = await get('both/filter-options');
+
+    expect(body).toEqual({
+      statuses: [
+        { id: 1, name: 'New', isClosed: false, color: '#1098AD' },
+        { id: 7, name: 'In progress', isClosed: false, color: '#CC5DE8' },
+        { id: 12, name: 'Closed', isClosed: true },
+      ],
+      types: [{ id: 4, name: 'Feature' }],
+      assignees: [
+        { kind: 'user', id: 6, name: 'Dana Miller' },
+        { kind: 'group', id: 8, name: 'Platform team' },
+      ],
+      versions: [
+        { id: 18, name: '1.4' },
+        { id: 17, name: '2.0', sharedBy: 'Payments' },
+      ],
+    });
+  });
+
+  it('answers the same question from the cache', async () => {
+    await get('api/work-packages?type=4,7');
+    const before = fake.requests.length;
+
+    await get('api/work-packages?type=7&type=4');
+    expect(fake.requests).toHaveLength(before);
+
+    await get('api/work-packages?type=7');
+    expect(fake.requests).toHaveLength(before + 1);
+  });
+
+  it.each(['summary', 'work-packages', 'filter-options'])(
+    'hides %s from a user who cannot read the entity, cached or not',
+    async route => {
+      expect((await get(`api/${route}`, outsider)).status).toBe(404);
+      expect(fake.requests).toHaveLength(0);
+
+      expect((await get(`api/${route}`)).status).toBe(200);
+      expect((await get(`api/${route}`, outsider)).status).toBe(404);
+    },
+  );
+
+  it.each([
+    ['missing/summary', 404, 'Entity not found'],
+    ['unlinked/summary', 404, 'not linked to OpenProject'],
+    ['gone/summary', 404, "OpenProject project 'gone' not found"],
+    ['elsewhere/summary', 400, "names 'other', which is not configured"],
+    ['api/work-packages?type=x', 400, 'Invalid parameter type'],
+  ])('answers %s with %s', async (path, status, message) => {
+    const response = await get(path);
+
+    expect(response.status).toBe(status);
+    expect(response.body.error.message).toContain(message);
+  });
+
+  it.each([401, 403, 500])('turns %s of OpenProject into 502', async status => {
+    fake.failWith = status;
+
+    const response = await get('api/summary');
+
+    expect(response.status).toBe(502);
+    expect(response.text).not.toContain('secret');
+  });
+
+  it('needs a signed-in user', async () => {
+    const response = await request(server)
+      .get('/api/openproject/entity/component/default/api/summary')
+      .set('authorization', mockCredentials.none.header());
+
+    expect(response.status).toBe(401);
+  });
+});

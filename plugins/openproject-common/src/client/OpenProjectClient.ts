@@ -15,7 +15,17 @@
  */
 
 import { OpenProjectApiError } from './errors';
-import type { HalCollection, HalProject, HalWorkPackage } from './hal';
+import type {
+  HalCollection,
+  HalPrincipal,
+  HalProject,
+  HalQuery,
+  HalStatus,
+  HalType,
+  HalVersion,
+  HalWorkPackage,
+  HalWorkPackageCollection,
+} from './hal';
 
 /**
  * One condition of the `filters` parameter. The keys and operators are those
@@ -56,6 +66,8 @@ export interface OpenProjectWorkPackageListOptions
    * default is a setting of the server.
    */
   includeSubprojects: boolean;
+  /** Adds the number of work packages for each value of a field. */
+  groupBy?: string;
 }
 
 /**
@@ -118,9 +130,10 @@ export class OpenProjectClient {
   /** Reads one page of work packages. */
   async listWorkPackages(
     options: OpenProjectWorkPackageListOptions,
-  ): Promise<HalCollection<HalWorkPackage>> {
+  ): Promise<HalWorkPackageCollection> {
     const params = this.listParams(options);
     params.set('includeSubprojects', String(options.includeSubprojects));
+    if (options.groupBy) params.set('groupBy', options.groupBy);
     const path =
       options.workspace === undefined
         ? '/work_packages'
@@ -131,6 +144,42 @@ export class OpenProjectClient {
   /** Reads one work package. */
   async getWorkPackage(id: number): Promise<HalWorkPackage> {
     return this.get(`/work_packages/${id}`);
+  }
+
+  /** Reads a saved query, without its results. */
+  async getQuery(id: number): Promise<HalQuery> {
+    return this.get(`/queries/${id}`, new URLSearchParams({ pageSize: '0' }));
+  }
+
+  /** Reads all statuses, in their order. They are the same for all projects. */
+  async listStatuses(): Promise<HalStatus[]> {
+    return this.elements('/statuses');
+  }
+
+  /** Reads the types that a project uses. */
+  async listTypes(workspace: string | number): Promise<HalType[]> {
+    return this.elements(`/workspaces/${encodeURIComponent(workspace)}/types`);
+  }
+
+  /** Reads the versions a project can use, shared ones of other projects too. */
+  async listVersions(workspace: string | number): Promise<HalVersion[]> {
+    return this.elements(
+      `/workspaces/${encodeURIComponent(workspace)}/versions`,
+    );
+  }
+
+  /** Reads the users and groups that can be responsible for work packages. */
+  async listAvailableAssignees(
+    workspace: string | number,
+  ): Promise<HalPrincipal[]> {
+    return this.elements(
+      `/workspaces/${encodeURIComponent(workspace)}/available_assignees`,
+    );
+  }
+
+  /** The elements of a collection that OpenProject does not page. */
+  private async elements<T>(path: string): Promise<T[]> {
+    return (await this.get<HalCollection<T>>(path))._embedded.elements;
   }
 
   private listParams(options: OpenProjectListOptions): URLSearchParams {

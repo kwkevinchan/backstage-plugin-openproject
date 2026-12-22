@@ -11,6 +11,25 @@ import type { Entity } from '@backstage/catalog-model';
 export const DEFAULT_ANNOTATION_PREFIX = 'openproject.org';
 
 // @public
+export interface FilterOptions {
+  // (undocumented)
+  assignees: PrincipalDto[];
+  // (undocumented)
+  statuses: StatusDto[];
+  // (undocumented)
+  types: {
+    id: number;
+    name: string;
+  }[];
+  // (undocumented)
+  versions: {
+    id: number;
+    name: string;
+    sharedBy?: string;
+  }[];
+}
+
+// @public
 export interface HalCollection<T> extends HalResource {
   // (undocumented)
   count: number;
@@ -64,6 +83,16 @@ export function halLink(
 export function halLinkId(link: HalLink | undefined): number | undefined;
 
 // @public
+export interface HalPrincipal extends HalResource {
+  // (undocumented)
+  id: number;
+  // (undocumented)
+  name: string;
+  // (undocumented)
+  _type: 'User' | 'Group' | 'PlaceholderUser';
+}
+
+// @public
 export interface HalProject extends HalResource {
   // (undocumented)
   active: boolean;
@@ -84,6 +113,14 @@ export interface HalProject extends HalResource {
 }
 
 // @public
+export interface HalQuery extends HalResource {
+  // (undocumented)
+  id: number;
+  // (undocumented)
+  name: string;
+}
+
+// @public
 export interface HalResource {
   // (undocumented)
   _embedded?: Record<string, unknown>;
@@ -91,6 +128,36 @@ export interface HalResource {
   _links: Record<string, HalLink | HalLink[] | undefined>;
   // (undocumented)
   _type: string;
+}
+
+// @public
+export interface HalStatus extends HalResource {
+  // (undocumented)
+  color?: string | null;
+  // (undocumented)
+  id: number;
+  // (undocumented)
+  isClosed: boolean;
+  // (undocumented)
+  name: string;
+}
+
+// @public
+export interface HalType extends HalResource {
+  // (undocumented)
+  id: number;
+  // (undocumented)
+  name: string;
+}
+
+// @public
+export interface HalVersion extends HalResource {
+  // (undocumented)
+  id: number;
+  // (undocumented)
+  name: string;
+  // (undocumented)
+  status: 'open' | 'locked' | 'closed';
 }
 
 // @public
@@ -113,6 +180,19 @@ export interface HalWorkPackage extends HalResource {
   subject: string;
   // (undocumented)
   updatedAt: string;
+}
+
+// @public
+export interface HalWorkPackageCollection
+  extends HalCollection<HalWorkPackage> {
+  // (undocumented)
+  groups?: {
+    value: string | null;
+    count: number;
+    _links: {
+      valueLink?: HalLink[];
+    };
+  }[];
 }
 
 // @public
@@ -151,13 +231,18 @@ export class OpenProjectApiError extends CustomErrorBase {
 export class OpenProjectClient {
   constructor(options: OpenProjectClientOptions);
   getProject(project: string | number): Promise<HalProject>;
+  getQuery(id: number): Promise<HalQuery>;
   getWorkPackage(id: number): Promise<HalWorkPackage>;
+  listAvailableAssignees(workspace: string | number): Promise<HalPrincipal[]>;
   listProjects(
     options?: OpenProjectListOptions,
   ): Promise<HalCollection<HalProject>>;
+  listStatuses(): Promise<HalStatus[]>;
+  listTypes(workspace: string | number): Promise<HalType[]>;
+  listVersions(workspace: string | number): Promise<HalVersion[]>;
   listWorkPackages(
     options: OpenProjectWorkPackageListOptions,
-  ): Promise<HalCollection<HalWorkPackage>>;
+  ): Promise<HalWorkPackageCollection>;
 }
 
 // @public
@@ -241,8 +326,30 @@ export interface OpenProjectListOptions {
 // @public
 export interface OpenProjectWorkPackageListOptions
   extends OpenProjectListOptions {
+  groupBy?: string;
   includeSubprojects: boolean;
   workspace?: string | number;
+}
+
+// @public
+export interface PrincipalDto {
+  // (undocumented)
+  id: number;
+  // (undocumented)
+  kind: 'user' | 'group';
+  // (undocumented)
+  name: string;
+}
+
+// @public
+export interface ProjectDto {
+  // (undocumented)
+  id: number;
+  // (undocumented)
+  identifier: string;
+  // (undocumented)
+  name: string;
+  url: string;
 }
 
 // @public
@@ -253,4 +360,77 @@ export function readOpenProjectEntityRef(
   entity: Entity,
   prefix?: string,
 ): OpenProjectEntityRef | undefined;
+
+// @public
+export interface StatusDto {
+  color?: string;
+  // (undocumented)
+  id: number;
+  // (undocumented)
+  isClosed: boolean;
+  // (undocumented)
+  name: string;
+}
+
+// @public
+export interface WorkPackageDto {
+  // (undocumented)
+  assignee?: PrincipalDto;
+  dueDate?: string;
+  // (undocumented)
+  id: number;
+  parent?: {
+    id: number;
+    subject?: string;
+  };
+  // (undocumented)
+  percentageDone?: number;
+  // (undocumented)
+  priority?: string;
+  // (undocumented)
+  project: {
+    id: number;
+    identifier: string;
+    name: string;
+  };
+  spentTime?: string;
+  startDate?: string;
+  // (undocumented)
+  status: {
+    name: string;
+    isClosed: boolean;
+    color?: string;
+  };
+  // (undocumented)
+  subject: string;
+  // (undocumented)
+  type: string;
+  updatedAt: string;
+  url: string;
+  version?: string;
+}
+
+// @public
+export interface WorkPackagePage {
+  // (undocumented)
+  items: WorkPackageDto[];
+  offset: number;
+  // (undocumented)
+  pageSize: number;
+  projectUrl: string;
+  // (undocumented)
+  total: number;
+}
+
+// @public
+export interface WorkPackageSummary {
+  overdue?: number;
+  // (undocumented)
+  projects: ProjectDto[];
+  statuses: (StatusDto & {
+    count: number;
+  })[];
+  // (undocumented)
+  total: number;
+}
 ```

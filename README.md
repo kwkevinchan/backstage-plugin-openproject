@@ -52,6 +52,41 @@ metadata:
 With one project, `openproject.org/query-id` can name a saved public query of
 OpenProject.
 
+The backend reads the query with the bot account, so it has to be public in
+OpenProject. The filters on the page narrow the result of the query.
+
+## Installation
+
+Add the backend plugin:
+
+```ts
+// packages/backend/src/index.ts
+backend.add(import('@kwkevinchan/backstage-plugin-openproject-backend'));
+```
+
+In an app with the new frontend system, add
+`@kwkevinchan/backstage-plugin-openproject/alpha` to the features. The card
+and the tab appear on every entity with the annotation.
+
+In an app with the legacy frontend system, add both to the entity page. The
+numbers on the card lead to the tab.
+
+```tsx
+<EntitySwitch>
+  <EntitySwitch.Case if={isOpenProjectAvailable}>
+    <EntityOpenProjectOverviewCard />
+  </EntitySwitch.Case>
+</EntitySwitch>
+
+<EntityLayout.Route
+  path="/openproject"
+  title="OpenProject"
+  if={isOpenProjectAvailable}
+>
+  <EntityOpenProjectContent />
+</EntityLayout.Route>
+```
+
 ## Setting up OpenProject
 
 1. Create a user for the bot, and an API token in its account settings.
