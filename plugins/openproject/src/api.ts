@@ -43,7 +43,10 @@ export interface OpenProjectApi {
   ): Promise<WorkPackagePage>;
   getWorkPackage(entity: Entity, id: number): Promise<WorkPackageDetail>;
   getActivities(entity: Entity, id: number): Promise<ActivityPage>;
-  getFilterOptions(entity: Entity): Promise<FilterOptions>;
+  getFilterOptions(
+    entity: Entity,
+    options: { includeSubprojects: boolean },
+  ): Promise<FilterOptions>;
 }
 
 /** Reference of the {@link OpenProjectApi}. */
@@ -82,8 +85,14 @@ export class OpenProjectBackendClient implements OpenProjectApi {
     return this.get(entity, `work-packages/${id}/activities`);
   }
 
-  async getFilterOptions(entity: Entity): Promise<FilterOptions> {
-    return this.get(entity, 'filter-options');
+  async getFilterOptions(
+    entity: Entity,
+    options: { includeSubprojects: boolean },
+  ): Promise<FilterOptions> {
+    return this.get(
+      entity,
+      `filter-options?includeSubprojects=${options.includeSubprojects}`,
+    );
   }
 
   private async get<T>(entity: Entity, path: string): Promise<T> {

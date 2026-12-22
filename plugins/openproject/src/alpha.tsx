@@ -35,8 +35,9 @@ import {
   EntityContentBlueprint,
 } from '@backstage/plugin-catalog-react/alpha';
 import { OpenProjectBackendClient, openProjectApiRef } from './api';
+import { hasOpenProjectSubprojects } from './hasOpenProjectSubprojects';
 import { isOpenProjectAvailable } from './isOpenProjectAvailable';
-import { entityContentRouteRef } from './routes';
+import { catalogIndexRouteRef, entityContentRouteRef } from './routes';
 
 const openProjectApi = ApiBlueprint.make({
   params: defineParams =>
@@ -57,6 +58,17 @@ const overviewCard = EntityCardBlueprint.makeWithOverrides({
           compatWrapper(<m.OverviewCard />),
         ),
     }),
+});
+
+const subprojectsCard = EntityCardBlueprint.make({
+  name: 'subprojects',
+  params: {
+    filter: hasOpenProjectSubprojects,
+    loader: () =>
+      import('./components/SubprojectsCard').then(m =>
+        compatWrapper(<m.SubprojectsCard />),
+      ),
+  },
 });
 
 const entityContent = EntityContentBlueprint.makeWithOverrides({
@@ -82,5 +94,9 @@ export default createFrontendPlugin({
   pluginId: 'openproject',
   title: 'OpenProject',
   info: { packageJson: () => import('../package.json') },
-  extensions: [openProjectApi, overviewCard, entityContent],
+  routes: { entityContent: convertLegacyRouteRef(entityContentRouteRef) },
+  externalRoutes: {
+    catalogIndex: convertLegacyRouteRef(catalogIndexRouteRef),
+  },
+  extensions: [openProjectApi, overviewCard, subprojectsCard, entityContent],
 });

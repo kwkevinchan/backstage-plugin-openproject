@@ -24,7 +24,11 @@ import {
   EntitySwitch,
 } from '@backstage/plugin-catalog';
 import {
+  ALL_RELATION_PAIRS,
+  ALL_RELATIONS,
+  catalogGraphApiRef,
   CatalogGraphPage,
+  DefaultCatalogGraphApi,
   EntityCatalogGraphCard,
 } from '@backstage/plugin-catalog-graph';
 import { UserSettingsPage } from '@backstage/plugin-user-settings';
@@ -43,6 +47,8 @@ import {
 import {
   EntityOpenProjectContent,
   EntityOpenProjectOverviewCard,
+  EntityOpenProjectSubprojectsCard,
+  hasOpenProjectSubprojects,
   isOpenProjectAvailable,
   openProjectPlugin,
 } from '@kwkevinchan/backstage-plugin-openproject';
@@ -57,6 +63,15 @@ const app = createApp({
       deps: { configApi: configApiRef },
       factory: ({ configApi }) => ScmIntegrationsApi.fromConfig(configApi),
     }),
+    // The graph shows only relations that it knows.
+    createApiFactory(
+      catalogGraphApiRef,
+      new DefaultCatalogGraphApi({
+        knownRelations: [...ALL_RELATIONS, 'trackedIn', 'tracks'],
+        knownRelationPairs: [...ALL_RELATION_PAIRS, ['trackedIn', 'tracks']],
+        defaultRelationTypes: { exclude: [] },
+      }),
+    ),
   ],
   components: {
     SignInPage: props => <SignInPage {...props} providers={['guest']} />,
@@ -77,6 +92,13 @@ const entityPage = (
           <EntitySwitch.Case if={isOpenProjectAvailable}>
             <Grid item xs={12}>
               <EntityOpenProjectOverviewCard />
+            </Grid>
+          </EntitySwitch.Case>
+        </EntitySwitch>
+        <EntitySwitch>
+          <EntitySwitch.Case if={hasOpenProjectSubprojects}>
+            <Grid item xs={12}>
+              <EntityOpenProjectSubprojectsCard />
             </Grid>
           </EntitySwitch.Case>
         </EntitySwitch>

@@ -24,7 +24,11 @@ import type {
   WorkPackageSummary,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 import request from 'supertest';
-import { component, startOpenProjectBackend } from './__testUtils__/backend';
+import {
+  component,
+  projectResource,
+  startOpenProjectBackend,
+} from './__testUtils__/backend';
 
 /**
  * Compares the routes with the OpenProject test server, see
@@ -71,7 +75,15 @@ describeWithServer('routes with an OpenProject server', () => {
       instance: { baseUrl: baseUrl!, token: 'local-development-bot-token' },
       entities: [
         annotated('api', 'payment-api'),
-        annotated('parent', 'payments'),
+        {
+          ...annotated('parent', 'payments'),
+          relations: [
+            { type: 'trackedIn', targetRef: 'resource:default/payments' },
+          ],
+        },
+        projectResource('payments', 'payment-api', 'payment-web'),
+        projectResource('payment-api'),
+        projectResource('payment-web'),
         annotated('suite', 'payment-api,payment-web'),
         annotated('query', 'payment-api', {
           'openproject.org/query-id': String(query.id),
@@ -119,6 +131,18 @@ describeWithServer('routes with an OpenProject server', () => {
     expect(
       (await get<WorkPackagePage>('parent/work-packages?status=all')).total,
     ).toBe(6);
+  });
+
+  it('adds the subprojects when asked', async () => {
+    const page = await get<WorkPackagePage>(
+      'parent/work-packages?status=all&includeSubprojects=true',
+    );
+
+    expect(page.total).toBe(30);
+    expect(
+      (await get<WorkPackageSummary>('parent/summary?includeSubprojects=true'))
+        .total,
+    ).toBe(30);
   });
 
   it('reads several projects at once', async () => {

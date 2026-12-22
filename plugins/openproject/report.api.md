@@ -5,7 +5,8 @@
 ```ts
 import { ApiHolder } from '@backstage/core-plugin-api';
 import { BackstagePlugin } from '@backstage/core-plugin-api';
-import type { Entity } from '@backstage/catalog-model';
+import { Entity } from '@backstage/catalog-model';
+import { ExternalRouteRef } from '@backstage/core-plugin-api';
 import { RouteRef } from '@backstage/core-plugin-api';
 
 // @public
@@ -13,6 +14,12 @@ export const EntityOpenProjectContent: () => JSX.Element;
 
 // @public
 export const EntityOpenProjectOverviewCard: () => JSX.Element;
+
+// @public
+export const EntityOpenProjectSubprojectsCard: () => JSX.Element | null;
+
+// @public
+export const hasOpenProjectSubprojects: (entity: Entity) => boolean;
 
 // @public
 export function isOpenProjectAvailable(
@@ -27,7 +34,9 @@ export const openProjectPlugin: BackstagePlugin<
   {
     entityContent: RouteRef<undefined>;
   },
-  {},
+  {
+    catalogIndex: ExternalRouteRef<undefined, true>;
+  },
   {}
 >;
 ```

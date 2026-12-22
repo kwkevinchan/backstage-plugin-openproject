@@ -23,6 +23,7 @@ describe('parseListQuery', () => {
       assignee: [],
       version: [],
       overdue: false,
+      includeSubprojects: false,
       offset: 1,
     });
   });
@@ -37,6 +38,7 @@ describe('parseListQuery', () => {
         q: '  refund ',
         overdue: 'true',
         project: 'payment-api',
+        includeSubprojects: 'true',
         offset: '3',
         pageSize: '50',
       }),
@@ -48,6 +50,7 @@ describe('parseListQuery', () => {
       q: 'refund',
       overdue: true,
       project: 'payment-api',
+      includeSubprojects: true,
       offset: 3,
       pageSize: 50,
     });

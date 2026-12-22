@@ -5044,10 +5044,20 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@kwkevinchan/backstage-plugin-catalog-backend-module-openproject@workspace:plugins/catalog-backend-module-openproject"
   dependencies:
+    "@backstage/backend-defaults": "backstage:^"
     "@backstage/backend-plugin-api": "backstage:^"
     "@backstage/backend-test-utils": "backstage:^"
+    "@backstage/catalog-client": "backstage:^"
+    "@backstage/catalog-model": "backstage:^"
     "@backstage/cli": "backstage:^"
+    "@backstage/config": "backstage:^"
+    "@backstage/errors": "backstage:^"
+    "@backstage/plugin-catalog-backend": "backstage:^"
+    "@backstage/plugin-catalog-node": "backstage:^"
+    "@backstage/types": "backstage:^"
     "@kwkevinchan/backstage-plugin-openproject-common": "workspace:^"
+    "@types/supertest": "npm:^2.0.12"
+    supertest: "npm:^6.2.4"
   languageName: unknown
   linkType: soft
 

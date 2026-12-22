@@ -20,6 +20,7 @@ import catalogGraphPlugin from '@backstage/plugin-catalog-graph/alpha';
 import orgPlugin from '@backstage/plugin-org/alpha';
 import userSettingsPlugin from '@backstage/plugin-user-settings/alpha';
 import openProjectPlugin from '@kwkevinchan/backstage-plugin-openproject/alpha';
+import { catalogGraphModule } from './modules/catalogGraph';
 import { navModule } from './modules/nav';
 import { signInModule } from './modules/signIn';
 
@@ -30,6 +31,7 @@ export default createApp({
     orgPlugin,
     userSettingsPlugin,
     openProjectPlugin,
+    catalogGraphModule,
     navModule,
     signInModule,
   ],

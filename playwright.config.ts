@@ -54,6 +54,7 @@ export default defineConfig({
     },
   ],
   use: {
+    actionTimeout: 30_000,
     baseURL: 'http://localhost:3000',
     colorScheme: 'light',
     viewport: { width: 1920, height: 1080 },

@@ -14,9 +14,19 @@
  * limitations under the License.
  */
 
-import { createRouteRef } from '@backstage/core-plugin-api';
+import {
+  createExternalRouteRef,
+  createRouteRef,
+} from '@backstage/core-plugin-api';
 
 /** The OpenProject tab of an entity. */
 export const entityContentRouteRef = createRouteRef({
   id: 'openproject:entity-content',
+});
+
+/** The list of the catalog. */
+export const catalogIndexRouteRef = createExternalRouteRef({
+  id: 'openproject:catalog-index',
+  optional: true,
+  defaultTarget: 'catalog.catalogIndex',
 });

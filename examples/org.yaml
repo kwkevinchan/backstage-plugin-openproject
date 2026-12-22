@@ -15,3 +15,12 @@ metadata:
 spec:
   type: team
   children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: engineering
+  description: Owns the projects below the project `engineering`.
+spec:
+  type: division
+  children: []

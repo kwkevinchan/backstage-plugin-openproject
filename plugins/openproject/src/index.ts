@@ -20,9 +20,11 @@
  * @packageDocumentation
  */
 
+export { hasOpenProjectSubprojects } from './hasOpenProjectSubprojects';
 export { isOpenProjectAvailable } from './isOpenProjectAvailable';
 export {
   EntityOpenProjectContent,
   EntityOpenProjectOverviewCard,
+  EntityOpenProjectSubprojectsCard,
   openProjectPlugin,
 } from './plugin';

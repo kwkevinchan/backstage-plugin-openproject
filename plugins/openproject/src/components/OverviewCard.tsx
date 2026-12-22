@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import type { ReactNode } from 'react';
 import useAsync from 'react-use/esm/useAsync';
 import { useApi, useRouteRef } from '@backstage/core-plugin-api';
 import {
@@ -27,81 +26,17 @@ import {
   Skeleton,
   Text,
 } from '@backstage/ui';
-import type { WorkPackageSummary } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { openProjectApiRef } from '../api';
 import { entityContentRouteRef } from '../routes';
-import { type ListState, writeListState } from './listState';
-import { StatusLabel } from './StatusLabel';
+import { Counts } from './Counts';
+import { writeListState } from './listState';
 import { useEntityOpenProject } from './useEntityOpenProject';
-
-/** A number that leads to the work packages behind it. */
-function CountLink(props: {
-  label: ReactNode;
-  count: number;
-  filter: Partial<ListState>;
-}) {
-  const contentRoute = useRouteRef(entityContentRouteRef);
-  return (
-    <Link href={`${contentRoute()}?${writeListState(props.filter)}`} standalone>
-      <Flex align="center" gap="2" style={{ display: 'inline-flex' }}>
-        {props.label}
-        <Text variant="body-small" weight="bold">
-          {props.count}
-        </Text>
-      </Flex>
-    </Link>
-  );
-}
-
-function Counts(props: { summary: WorkPackageSummary; queryId?: number }) {
-  const { summary, queryId } = props;
-  if (summary.total === 0) {
-    return (
-      <Text>
-        {queryId === undefined
-          ? 'This project has no work packages yet.'
-          : `The OpenProject query #${queryId} finds no work packages.`}
-      </Text>
-    );
-  }
-  const open = summary.statuses.filter(({ isClosed }) => !isClosed);
-  const closed = summary.statuses
-    .filter(({ isClosed }) => isClosed)
-    .reduce((sum, { count }) => sum + count, 0);
-  return (
-    <Flex gap="4" style={{ flexWrap: 'wrap' }}>
-      {open.map(({ id, name, color, count }) => (
-        <CountLink
-          key={id}
-          label={<StatusLabel name={name} color={color} />}
-          count={count}
-          filter={{ status: [String(id)] }}
-        />
-      ))}
-      <CountLink
-        label={<Text variant="body-small">All closed</Text>}
-        count={closed}
-        filter={{ status: ['closed'] }}
-      />
-      {Boolean(summary.overdue) && (
-        <CountLink
-          label={
-            <Text variant="body-small" weight="bold" color="danger">
-              Overdue
-            </Text>
-          }
-          count={summary.overdue!}
-          filter={{ overdue: true }}
-        />
-      )}
-    </Flex>
-  );
-}
 
 /** The number of work packages of the entity by status. */
 export function OverviewCard() {
   const { entity, link } = useEntityOpenProject();
   const api = useApi(openProjectApiRef);
+  const contentRoute = useRouteRef(entityContentRouteRef);
   const { value, loading, error } = useAsync(
     () => api.getSummary(entity),
     [api, entity],
@@ -133,7 +68,17 @@ export function OverviewCard() {
             description={error.message}
           />
         )}
-        {value && <Counts summary={value} queryId={link?.queryId} />}
+        {value && (
+          <Counts
+            summary={value}
+            emptyText={
+              link?.queryId === undefined
+                ? 'This project has no work packages yet.'
+                : `The OpenProject query #${link.queryId} finds no work packages.`
+            }
+            hrefOf={filter => `${contentRoute()}?${writeListState(filter)}`}
+          />
+        )}
       </CardBody>
     </Card>
   );

@@ -33,6 +33,8 @@ export interface ListQuery {
   overdue: boolean;
   /** Limits the scope to one of its projects. */
   project?: string;
+  /** Extends the scope to the projects below, as the catalog knows them. */
+  includeSubprojects: boolean;
   /** Page number, starts at 1. */
   offset: number;
   pageSize?: number;
@@ -51,14 +53,20 @@ const ids = list.pipe(
   ),
 );
 
+const flag = z
+  .enum(['true', 'false'])
+  .default('false')
+  .transform(value => value === 'true');
+
 const schema = z.object({
   status: z.union([z.enum(['open', 'closed', 'all']), ids]).optional(),
   type: ids.default([]),
   assignee: ids.default([]),
   version: ids.default([]),
   q: z.string().trim().max(200).optional(),
-  overdue: z.enum(['true', 'false']).default('false'),
+  overdue: flag,
   project: z.string().min(1).optional(),
+  includeSubprojects: flag,
   offset: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).optional(),
 });
@@ -70,8 +78,7 @@ export function parseListQuery(query: unknown): ListQuery {
     const { path, message } = result.error.issues[0];
     throw new InputError(`Invalid parameter ${path.join('.')}: ${message}`);
   }
-  const { q, overdue, ...rest } = result.data;
-  return { ...rest, q: q || undefined, overdue: overdue === 'true' };
+  return { ...result.data, q: result.data.q || undefined };
 }
 
 /** Reads the id of a work package from a path. */

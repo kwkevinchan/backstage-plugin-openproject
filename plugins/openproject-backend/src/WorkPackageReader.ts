@@ -147,7 +147,7 @@ export class WorkPackageReader {
 
   async getFilterOptions(scope: EntityScope): Promise<FilterOptions> {
     const [projects, statuses] = await Promise.all([
-      this.source.getProjects(scope.projects),
+      this.source.getProjectsOf(scope),
       this.source.getStatuses(),
     ]);
     const perProject = await Promise.all(
@@ -173,7 +173,9 @@ export class WorkPackageReader {
       );
     }
     const [projects, statuses, saved] = await Promise.all([
-      this.source.getProjects(query.project ? [query.project] : scope.projects),
+      query.project
+        ? this.source.getProjects([query.project])
+        : this.source.getProjectsOf(scope),
       this.source.getStatuses(),
       scope.queryId === undefined
         ? undefined

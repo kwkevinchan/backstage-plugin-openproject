@@ -18,6 +18,7 @@ import type {
   CacheService,
   LoggerService,
 } from '@backstage/backend-plugin-api';
+import { NotFoundError } from '@backstage/errors';
 import type { JsonValue } from '@backstage/types';
 import {
   OpenProjectApiError,
@@ -28,6 +29,7 @@ import {
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { toProjectDto, toStatusDto } from './dto';
 import { toUpstreamError } from './errors';
+import type { EntityScope } from './scope';
 
 /**
  * OpenProject as the bot account sees it, behind the cache.
@@ -104,6 +106,27 @@ export class OpenProjectSource {
         ),
       ),
     );
+  }
+
+  /**
+   * The projects of a scope. The catalog can still have a subproject that is
+   * gone from OpenProject, or that the bot lost access to. It is left out
+   * until the next import removes it; a project in the annotation of the
+   * entity itself has to be there.
+   */
+  async getProjectsOf(scope: EntityScope): Promise<ProjectDto[]> {
+    const projects = await Promise.all(
+      scope.projects.map(async identifier => {
+        try {
+          return await this.getProjects([identifier]);
+        } catch (error) {
+          const isOwn = scope.ownProjects.includes(identifier);
+          if (!isOwn && error instanceof NotFoundError) return [];
+          throw error;
+        }
+      }),
+    );
+    return projects.flat();
   }
 
   async getStatuses(): Promise<StatusDto[]> {

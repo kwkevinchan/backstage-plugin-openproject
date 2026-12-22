@@ -31,9 +31,13 @@ export function WorkPackagesContent() {
   const api = useApi(openProjectApiRef);
   const [state, update] = useListState();
   const opened = useOpenWorkPackage();
+  const { includeSubprojects } = state;
   const query = toBackendQuery(state).toString();
 
-  const options = useAsync(() => api.getFilterOptions(entity), [api, entity]);
+  const options = useAsync(
+    () => api.getFilterOptions(entity, { includeSubprojects }),
+    [api, entity, includeSubprojects],
+  );
   const list = useAsync(
     () => api.listWorkPackages(entity, new URLSearchParams(query)),
     [api, entity, query],
@@ -78,7 +82,9 @@ export function WorkPackagesContent() {
             <WorkPackagesTable
               page={list.value}
               isPending={list.loading}
-              showProject={(link?.projects.length ?? 0) > 1}
+              showProject={
+                includeSubprojects || (link?.projects.length ?? 0) > 1
+              }
               onPageChange={page => update({ page })}
               onPageSizeChange={pageSize => update({ pageSize })}
             />

@@ -6,6 +6,7 @@ app:
     - page:catalog:
         config:
           path: /
+    - entity-card:catalog-graph/relations
 
 organization:
   name: Example
@@ -41,6 +42,18 @@ catalog:
       target: ../../examples/org.yaml
       rules:
         - allow: [User, Group]
+  providers:
+    openproject:
+      default:
+        schedule:
+          frequency: { minutes: 1 }
+          timeout: { minutes: 1 }
+        filter:
+          exclude: [internal-notes]
+        structure:
+          - project: engineering
+            entity: group:default/engineering
+        defaultOwner: group:default/guests
 
 # The defaults fit the test server of `yarn openproject:up`.
 openproject:
