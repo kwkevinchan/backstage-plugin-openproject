@@ -70,8 +70,10 @@ export class WorkPackageDetailReader {
 
   private async loadDetail(id: number): Promise<WorkPackageDetail> {
     const { client, instance } = this.source;
-    const [workPackage, statuses, childPage, relations] = await Promise.all([
-      client.getWorkPackage(id),
+    // Alone and first: OpenProject answers 404 here for one that the bot
+    // cannot see, but 400 to a filter with its id.
+    const workPackage = await client.getWorkPackage(id);
+    const [statuses, childPage, relations] = await Promise.all([
       this.source.getStatuses(),
       client.listWorkPackages({
         filters: [{ field: 'parent', operator: '=', values: [String(id)] }],

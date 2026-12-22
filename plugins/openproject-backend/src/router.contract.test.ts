@@ -39,11 +39,14 @@ const describeWithServer = baseUrl ? describe : describe.skip;
 describeWithServer('routes with an OpenProject server', () => {
   let server: Server;
 
-  /** Asks OpenProject itself, as the bot. */
-  const askOpenProject = async (path: string) => {
+  /** Asks OpenProject itself, as the bot unless told otherwise. */
+  const askOpenProject = async (
+    path: string,
+    token = 'local-development-bot-token',
+  ) => {
     const response = await fetch(`${baseUrl}/api/v3${path}`, {
       headers: {
-        authorization: `Basic ${btoa('apikey:local-development-bot-token')}`,
+        authorization: `Basic ${btoa(`apikey:${token}`)}`,
       },
     });
     return response.json();
@@ -293,15 +296,35 @@ describeWithServer('routes with an OpenProject server', () => {
       );
     });
 
+    const statusOf = async (path: string) => {
+      const { status } = await request(server)
+        .get(`/api/openproject/entity/component/default/${path}`)
+        .set('authorization', mockCredentials.user.header());
+      return status;
+    };
+
     it('is found only in the projects of the entity', async () => {
       const id = await idOf('Show card errors');
-      const response = await request(server)
-        .get(
-          `/api/openproject/entity/component/default/api/work-packages/${id}`,
-        )
-        .set('authorization', mockCredentials.user.header());
 
-      expect(response.status).toBe(404);
+      expect(await statusOf(`api/work-packages/${id}`)).toBe(404);
     });
+
+    it.each(['', '/activities'])(
+      'is not found when the bot cannot see it or when there is none%s',
+      async suffix => {
+        const { _embedded } = await askOpenProject(
+          '/work_packages?pageSize=100&filters=[]',
+          'local-development-admin-token',
+        );
+        const hidden = _embedded.elements.find(
+          (item: { subject: string }) => item.subject === 'Hidden plan',
+        );
+
+        expect(
+          await statusOf(`suite/work-packages/${hidden.id}${suffix}`),
+        ).toBe(404);
+        expect(await statusOf(`suite/work-packages/999999${suffix}`)).toBe(404);
+      },
+    );
   });
 });

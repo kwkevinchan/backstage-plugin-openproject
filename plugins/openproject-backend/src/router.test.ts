@@ -447,6 +447,16 @@ describe('routes', () => {
     },
   );
 
+  it('asks nothing more about a work package that is not there', async () => {
+    const { status } = await get('api/work-packages/404');
+
+    expect(status).toBe(404);
+    // OpenProject refuses a filter with such an id, which is no 404.
+    expect(fake.requests.map(url => url.pathname)).toEqual([
+      '/api/v3/work_packages/404',
+    ]);
+  });
+
   it('answers the same question from the cache', async () => {
     await get('api/work-packages?type=4,7');
     const before = fake.requests.length;
