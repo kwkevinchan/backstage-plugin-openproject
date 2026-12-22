@@ -94,15 +94,19 @@ test('includes the subprojects in the table', async ({ page }) => {
 
 test('lists the imported projects in the catalog', async ({ page }) => {
   await openProject(page);
+  // The catalog is the start page of the app with the new frontend system.
+  const catalog = process.env.SMOKE_APP === 'app-next' ? '/' : '/catalog';
   await page.goto(
-    '/catalog?filters[kind]=resource&filters[type]=openproject-project&filters[user]=all',
+    `${catalog}?filters[kind]=resource&filters[type]=openproject-project&filters[user]=all`,
   );
 
   for (const name of ['Payments', 'Payment API', 'Payment web', 'Marketing']) {
     await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
   }
-  // Left out by the configuration.
-  await expect(page.getByRole('link', { name: 'Engineering' })).toHaveCount(0);
+  // Left out by the configuration. The group `engineering` is an owner here.
+  await expect(
+    page.getByRole('link', { name: 'Engineering', exact: true }),
+  ).toHaveCount(0);
   await expect(page.getByRole('link', { name: /^Internal/ })).toHaveCount(0);
   await shot(page, 'catalog-projects');
 });
