@@ -14,32 +14,17 @@
  * limitations under the License.
  */
 
-import type {
-  CacheService,
-  LoggerService,
-} from '@backstage/backend-plugin-api';
 import { NotFoundError } from '@backstage/errors';
-import type { JsonValue } from '@backstage/types';
 import {
   type FilterOptions,
   halLink,
   halLinkId,
-  type OpenProjectClient,
   type OpenProjectFilter,
-  type OpenProjectInstanceConfig,
   type ProjectDto,
-  type StatusDto,
   type WorkPackagePage,
   type WorkPackageSummary,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
-import {
-  toPrincipalDto,
-  toProjectDto,
-  toStatusDto,
-  toWorkPackageDto,
-  workPackagesUrl,
-} from './dto';
-import { toUpstreamError } from './errors';
+import { toPrincipalDto, toWorkPackageDto, workPackagesUrl } from './dto';
 import {
   buildFilters,
   canFilterOverdue,
@@ -47,6 +32,7 @@ import {
   type SavedQuery,
 } from './filters';
 import type { ListQuery } from './listQuery';
+import type { OpenProjectSource } from './OpenProjectSource';
 import type { EntityScope } from './scope';
 
 const byName = (a: { name: string }, b: { name: string }) =>
@@ -56,31 +42,9 @@ const uniqueById = <T extends { id: number }>(items: T[]): T[] => [
   ...new Map(items.map(item => [item.id, item])).values(),
 ];
 
-/**
- * Reads work packages with the bot account and keeps the answers in the
- * cache.
- *
- * It does not check who asks: callers get the scope from
- * `EntityScopeReader`, which does. The answers are the same for every user,
- * so the cache keys name no user.
- */
+/** Reads the lists of work packages. */
 export class WorkPackageReader {
-  private readonly client: OpenProjectClient;
-  private readonly cache: CacheService;
-  private readonly instance: OpenProjectInstanceConfig;
-  private readonly logger: LoggerService;
-
-  constructor(options: {
-    client: OpenProjectClient;
-    cache: CacheService;
-    instance: OpenProjectInstanceConfig;
-    logger: LoggerService;
-  }) {
-    this.client = options.client;
-    this.cache = options.cache;
-    this.instance = options.instance;
-    this.logger = options.logger;
-  }
+  constructor(private readonly source: OpenProjectSource) {}
 
   async getSummary(
     scope: EntityScope,
@@ -88,7 +52,7 @@ export class WorkPackageReader {
   ): Promise<WorkPackageSummary> {
     const { projects, statuses, saved } = await this.prepare(scope, query);
     const count = (filters: OpenProjectFilter[], groupBy?: string) =>
-      this.client.listWorkPackages({
+      this.source.client.listWorkPackages({
         filters,
         groupBy,
         includeSubprojects: false,
@@ -107,7 +71,7 @@ export class WorkPackageReader {
       ? filtersOf({ ...query, overdue: true })
       : undefined;
 
-    return this.cached(
+    return this.source.cached(
       await this.listKey('summary', projects, scope, query),
       async () => {
         const [byStatus, overdue] = await Promise.all([
@@ -139,7 +103,7 @@ export class WorkPackageReader {
     query: ListQuery,
   ): Promise<WorkPackagePage> {
     const { projects, statuses, saved } = await this.prepare(scope, query);
-    const { baseUrl, pageSize: maxPageSize } = this.instance;
+    const { baseUrl, pageSize: maxPageSize } = this.source.instance;
     const pageSize = Math.min(query.pageSize ?? 20, maxPageSize);
     // Without a saved query the list starts with the open ones.
     const status = query.status ?? (saved ? undefined : 'open');
@@ -150,7 +114,7 @@ export class WorkPackageReader {
       statuses,
     });
 
-    return this.cached(
+    return this.source.cached(
       await this.listKey('list', projects, scope, {
         ...query,
         status,
@@ -159,7 +123,7 @@ export class WorkPackageReader {
       async () => {
         const page =
           filters &&
-          (await this.client.listWorkPackages({
+          (await this.source.client.listWorkPackages({
             filters,
             sortBy: saved?.sortBy.length
               ? saved.sortBy
@@ -183,8 +147,8 @@ export class WorkPackageReader {
 
   async getFilterOptions(scope: EntityScope): Promise<FilterOptions> {
     const [projects, statuses] = await Promise.all([
-      this.getProjects(scope.projects),
-      this.getStatuses(),
+      this.source.getProjects(scope.projects),
+      this.source.getStatuses(),
     ]);
     const perProject = await Promise.all(
       projects.map(project => this.getProjectOptions(project)),
@@ -209,8 +173,8 @@ export class WorkPackageReader {
       );
     }
     const [projects, statuses, saved] = await Promise.all([
-      this.getProjects(query.project ? [query.project] : scope.projects),
-      this.getStatuses(),
+      this.source.getProjects(query.project ? [query.project] : scope.projects),
+      this.source.getStatuses(),
       scope.queryId === undefined
         ? undefined
         : this.getSavedQuery(scope.queryId),
@@ -218,32 +182,10 @@ export class WorkPackageReader {
     return { projects, statuses, saved };
   }
 
-  private async getProjects(identifiers: string[]): Promise<ProjectDto[]> {
-    return Promise.all(
-      identifiers.map(identifier =>
-        this.cached(
-          `project:${this.instance.name}:${identifier}`,
-          async () =>
-            toProjectDto(
-              this.instance.baseUrl,
-              await this.client.getProject(identifier),
-            ),
-          `OpenProject project '${identifier}' not found`,
-        ),
-      ),
-    );
-  }
-
-  private async getStatuses(): Promise<StatusDto[]> {
-    return this.cached(`statuses:${this.instance.name}`, async () =>
-      (await this.client.listStatuses()).map(toStatusDto),
-    );
-  }
-
   private async getSavedQuery(id: number): Promise<SavedQuery> {
-    return this.cached(
-      `query:${this.instance.name}:${id}`,
-      async () => readSavedQuery(await this.client.getQuery(id)),
+    return this.source.cached(
+      `query:${id}`,
+      async () => readSavedQuery(await this.source.client.getQuery(id)),
       `OpenProject query #${id} not found; it has to be public`,
     );
   }
@@ -251,13 +193,13 @@ export class WorkPackageReader {
   private async getProjectOptions(
     project: ProjectDto,
   ): Promise<Omit<FilterOptions, 'statuses'>> {
-    return this.cached(
-      `options:${await this.versionedId(project.id)}`,
+    return this.source.cached(
+      `options:${await this.source.versionedId(project.id)}`,
       async () => {
         const [types, assignees, versions] = await Promise.all([
-          this.client.listTypes(project.id),
-          this.client.listAvailableAssignees(project.id),
-          this.client.listVersions(project.id),
+          this.source.client.listTypes(project.id),
+          this.source.client.listAvailableAssignees(project.id),
+          this.source.client.listVersions(project.id),
         ]);
         return {
           types: types.map(({ id, name }) => ({ id, name })),
@@ -286,7 +228,7 @@ export class WorkPackageReader {
     query: ListQuery,
   ): Promise<string> {
     const versionedIds = await Promise.all(
-      projects.map(({ id }) => this.versionedId(id)),
+      projects.map(({ id }) => this.source.versionedId(id)),
     );
     const params = JSON.stringify(
       Object.entries(query)
@@ -303,33 +245,5 @@ export class WorkPackageReader {
       scope.queryId ?? '',
       params,
     ].join(':');
-  }
-
-  private async versionedId(projectId: number): Promise<string> {
-    const { name } = this.instance;
-    const version = await this.cache.get<number>(
-      `version:${name}:${projectId}`,
-    );
-    return `${name}/${projectId}@${version ?? 0}`;
-  }
-
-  private async cached<T>(
-    key: string,
-    load: () => Promise<T>,
-    notFound = 'Not found in OpenProject',
-  ): Promise<T> {
-    const hit = await this.cache.get<JsonValue>(key);
-    if (hit !== undefined) return hit as T;
-
-    let value: T;
-    try {
-      value = await load();
-    } catch (error) {
-      throw toUpstreamError(error, { notFound, logger: this.logger });
-    }
-    await this.cache.set(key, value as JsonValue, {
-      ttl: this.instance.cacheTtlMs,
-    });
-    return value;
   }
 }

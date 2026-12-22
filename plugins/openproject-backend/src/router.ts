@@ -17,8 +17,9 @@
 import type { HttpAuthService } from '@backstage/backend-plugin-api';
 import type { Request, Router } from 'express';
 import PromiseRouter from 'express-promise-router';
-import { parseListQuery } from './listQuery';
+import { parseId, parseListQuery } from './listQuery';
 import type { EntityScope, EntityScopeReader } from './scope';
+import type { WorkPackageDetailReader } from './WorkPackageDetailReader';
 import type { WorkPackageReader } from './WorkPackageReader';
 
 const ENTITY = '/entity/:kind/:namespace/:name';
@@ -28,8 +29,9 @@ export async function createRouter(options: {
   httpAuth: HttpAuthService;
   scopes: EntityScopeReader;
   workPackages: WorkPackageReader;
+  details: WorkPackageDetailReader;
 }): Promise<Router> {
-  const { httpAuth, scopes, workPackages } = options;
+  const { httpAuth, scopes, workPackages, details } = options;
   const router = PromiseRouter();
 
   /** The projects always come from the entity, never from the request. */
@@ -55,6 +57,16 @@ export async function createRouter(options: {
     res.json(
       await workPackages.listWorkPackages(scope, parseListQuery(req.query)),
     );
+  });
+
+  router.get(`${ENTITY}/work-packages/:id`, async (req, res) => {
+    const scope = await scopeOf(req);
+    res.json(await details.getDetail(scope, parseId(req.params.id)));
+  });
+
+  router.get(`${ENTITY}/work-packages/:id/activities`, async (req, res) => {
+    const scope = await scopeOf(req);
+    res.json(await details.getActivities(scope, parseId(req.params.id)));
   });
 
   router.get(`${ENTITY}/filter-options`, async (req, res) => {

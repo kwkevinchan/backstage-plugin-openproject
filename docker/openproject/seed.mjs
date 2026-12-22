@@ -24,6 +24,7 @@
  *   internal-notes         for the exclude filter of the catalog provider
  *   └── internal-drafts
  *   marketing              public, the bot is not a member
+ *   hidden-plans           private, the bot is not a member; 1 work package
  *   old-shop               archived
  *
  * Dates are fixed, in the past or far in the future, so that tests can count
@@ -46,6 +47,7 @@ const PROJECTS = [
     parent: 'internal-notes',
   },
   { identifier: 'marketing', name: 'Marketing', public: true, bot: false },
+  { identifier: 'hidden-plans', name: 'Hidden plans', bot: false },
   { identifier: 'old-shop', name: 'Old shop', archived: true },
 ];
 
@@ -73,6 +75,9 @@ const HOSTILE_DESCRIPTION = [
  * `parent` and `relates` name another work package by its `key`.
  */
 const WORK_PACKAGES = {
+  'hidden-plans': [
+    { key: 'hidden', subject: 'Hidden plan', type: 'Summary task' },
+  ],
   payments: [
     {
       key: 'launch',
@@ -182,7 +187,7 @@ const WORK_PACKAGES = {
       assignee: 'dana',
       version: '2.0',
       description: HOSTILE_DESCRIPTION,
-      relates: 'timeout',
+      relates: ['timeout', 'hidden'],
       dueDate: PAST,
     },
     {
@@ -191,7 +196,11 @@ const WORK_PACKAGES = {
       parent: 'launch',
       version: '2.0',
     },
-    { subject: 'Translate the receipt page', assignee: 'robin' },
+    {
+      subject: 'Translate the receipt page',
+      parent: 'hidden',
+      assignee: 'robin',
+    },
     { subject: 'Make the form work with a keyboard', type: 'Bug' },
     {
       subject: 'Show saved cards',
@@ -327,10 +336,10 @@ async function createWorkPackages(api, projects, versions, principals) {
       );
       const href = created._links.self.href;
       if (item.key) byKey.set(item.key, href);
-      if (item.relates) {
+      for (const other of [item.relates ?? []].flat()) {
         await api.request('POST', `/work_packages/${created.id}/relations`, {
           type: 'relates',
-          _links: { to: link(byKey.get(item.relates)) },
+          _links: { to: link(byKey.get(other)) },
         });
       }
     }

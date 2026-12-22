@@ -16,10 +16,12 @@
 
 import { OpenProjectApiError } from './errors';
 import type {
+  HalActivity,
   HalCollection,
   HalPrincipal,
   HalProject,
   HalQuery,
+  HalRelation,
   HalStatus,
   HalType,
   HalVersion,
@@ -144,6 +146,34 @@ export class OpenProjectClient {
   /** Reads one work package. */
   async getWorkPackage(id: number): Promise<HalWorkPackage> {
     return this.get(`/work_packages/${id}`);
+  }
+
+  /** Reads the history of a work package, oldest first. */
+  async listActivities(workPackageId: number): Promise<HalActivity[]> {
+    return this.elements(`/work_packages/${workPackageId}/activities`);
+  }
+
+  /** Reads the relations from and to a work package. */
+  async listRelations(workPackageId: number): Promise<HalRelation[]> {
+    const page = await this.get<HalCollection<HalRelation>>(
+      '/relations',
+      this.listParams({
+        filters: [
+          {
+            field: 'involved',
+            operator: '=',
+            values: [String(workPackageId)],
+          },
+        ],
+        pageSize: 100,
+      }),
+    );
+    return page._embedded.elements;
+  }
+
+  /** Reads a user. One that the token cannot see gives a 404. */
+  async getUser(id: number): Promise<HalPrincipal> {
+    return this.get(`/users/${id}`);
   }
 
   /** Reads a saved query, without its results. */

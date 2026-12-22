@@ -73,3 +73,11 @@ export function parseListQuery(query: unknown): ListQuery {
   const { q, overdue, ...rest } = result.data;
   return { ...rest, q: q || undefined, overdue: overdue === 'true' };
 }
+
+/** Reads the id of a work package from a path. */
+export function parseId(value: string): number {
+  if (!/^[1-9]\d{0,9}$/.test(value)) {
+    throw new InputError(`'${value}' is not the id of a work package`);
+  }
+  return Number(value);
+}

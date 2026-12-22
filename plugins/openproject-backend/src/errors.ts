@@ -36,6 +36,9 @@ export function toUpstreamError(
   error: unknown,
   options: { notFound: string; logger: LoggerService },
 ): Error {
+  // From a request within this one, and logged there.
+  if (error instanceof OpenProjectUnavailableError) return error;
+
   const status =
     error instanceof OpenProjectApiError ? error.statusCode : undefined;
   if (status === 404) return new NotFoundError(options.notFound);

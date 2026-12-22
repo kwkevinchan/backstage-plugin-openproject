@@ -162,6 +162,32 @@ export interface HalPrincipal extends HalResource {
 }
 
 /**
+ * A relation between two work packages, read as "`from` `type` `to`".
+ *
+ * @public
+ */
+export interface HalRelation extends HalResource {
+  id: number;
+  type: string;
+  /** The type as seen from `to`. */
+  reverseType: string;
+}
+
+/**
+ * An entry in the history of a work package.
+ *
+ * @public
+ */
+export interface HalActivity extends HalResource {
+  id: number;
+  comment?: HalFormattable;
+  details: HalFormattable[];
+  /** Only for members with a permission of their own. */
+  internal?: boolean;
+  createdAt: string;
+}
+
+/**
  * A saved query. Its `results` link has the filters and the order as query
  * parameters.
  *

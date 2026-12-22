@@ -26,7 +26,9 @@ import {
 } from '@backstage/core-plugin-api';
 import { ResponseError } from '@backstage/errors';
 import type {
+  ActivityPage,
   FilterOptions,
+  WorkPackageDetail,
   WorkPackagePage,
   WorkPackageSummary,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
@@ -39,6 +41,8 @@ export interface OpenProjectApi {
     entity: Entity,
     query: URLSearchParams,
   ): Promise<WorkPackagePage>;
+  getWorkPackage(entity: Entity, id: number): Promise<WorkPackageDetail>;
+  getActivities(entity: Entity, id: number): Promise<ActivityPage>;
   getFilterOptions(entity: Entity): Promise<FilterOptions>;
 }
 
@@ -68,6 +72,14 @@ export class OpenProjectBackendClient implements OpenProjectApi {
     query: URLSearchParams,
   ): Promise<WorkPackagePage> {
     return this.get(entity, `work-packages?${query}`);
+  }
+
+  async getWorkPackage(entity: Entity, id: number): Promise<WorkPackageDetail> {
+    return this.get(entity, `work-packages/${id}`);
+  }
+
+  async getActivities(entity: Entity, id: number): Promise<ActivityPage> {
+    return this.get(entity, `work-packages/${id}/activities`);
   }
 
   async getFilterOptions(entity: Entity): Promise<FilterOptions> {

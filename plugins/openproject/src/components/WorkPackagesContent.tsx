@@ -19,8 +19,10 @@ import { useApi } from '@backstage/core-plugin-api';
 import { Alert, Flex, Link, Text } from '@backstage/ui';
 import { openProjectApiRef } from '../api';
 import { FilterBar } from './FilterBar';
-import { toBackendQuery, useListState } from './listState';
+import { toBackendQuery, useListState, useOpenWorkPackage } from './listState';
+import styles from './drawer.module.css';
 import { useEntityOpenProject } from './useEntityOpenProject';
+import { WorkPackageDrawer } from './WorkPackageDrawer';
 import { WorkPackagesTable } from './WorkPackagesTable';
 
 /** The work packages of the entity, with filters. */
@@ -28,6 +30,7 @@ export function WorkPackagesContent() {
   const { entity, link } = useEntityOpenProject();
   const api = useApi(openProjectApiRef);
   const [state, update] = useListState();
+  const opened = useOpenWorkPackage();
   const query = toBackendQuery(state).toString();
 
   const options = useAsync(() => api.getFilterOptions(entity), [api, entity]);
@@ -56,28 +59,41 @@ export function WorkPackagesContent() {
           title={`Showing the OpenProject query #${link.queryId}. The filters narrow its result.`}
         />
       )}
-      <FilterBar
-        options={options.value}
-        state={state}
-        onChange={update}
-        hasQuery={link?.queryId !== undefined}
-      />
-      {error ? (
-        <Alert
-          status="danger"
-          icon
-          title="The work packages could not be read"
-          description={error.message}
-        />
-      ) : (
-        <WorkPackagesTable
-          page={list.value}
-          isPending={list.loading}
-          showProject={(link?.projects.length ?? 0) > 1}
-          onPageChange={page => update({ page })}
-          onPageSizeChange={pageSize => update({ pageSize })}
-        />
-      )}
+      <div className={styles.withDrawer}>
+        <div className={styles.list}>
+          <FilterBar
+            options={options.value}
+            state={state}
+            onChange={update}
+            hasQuery={link?.queryId !== undefined}
+          />
+          {error ? (
+            <Alert
+              status="danger"
+              icon
+              title="The work packages could not be read"
+              description={error.message}
+            />
+          ) : (
+            <WorkPackagesTable
+              page={list.value}
+              isPending={list.loading}
+              showProject={(link?.projects.length ?? 0) > 1}
+              onPageChange={page => update({ page })}
+              onPageSizeChange={pageSize => update({ pageSize })}
+            />
+          )}
+        </div>
+        {opened.id !== undefined && (
+          <WorkPackageDrawer
+            // Another work package starts empty, never with the last one.
+            key={opened.id}
+            entity={entity}
+            id={opened.id}
+            onClose={opened.close}
+          />
+        )}
+      </div>
     </Flex>
   );
 }

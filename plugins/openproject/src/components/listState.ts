@@ -15,7 +15,7 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 
 /** The filters that hold a list of ids. */
 export type IdFilter = 'type' | 'assignee' | 'version';
@@ -40,7 +40,7 @@ export interface ListState {
 }
 
 const readPositive = (value: string | null, fallback: number) =>
-  value && /^[1-9]\d{0,5}$/.test(value) ? Number(value) : fallback;
+  value && /^[1-9]\d{0,8}$/.test(value) ? Number(value) : fallback;
 
 const readList = (search: URLSearchParams, name: string) =>
   search.getAll(name).flatMap(value => value.split(',').filter(Boolean));
@@ -115,4 +115,33 @@ export function useListState(): [
     [setSearch],
   );
   return [state, update];
+}
+
+/** The work package in the drawer, and the way to open and close it. */
+export function useOpenWorkPackage(): {
+  id?: number;
+  /** The address of this page with another work package in the drawer. */
+  hrefOf: (id: number) => string;
+  close: () => void;
+} {
+  const { pathname } = useLocation();
+  const [search, setSearch] = useSearchParams();
+  const id = readPositive(search.get('wp'), 0) || undefined;
+  return {
+    id,
+    hrefOf: other => {
+      const next = new URLSearchParams(search);
+      next.set('wp', String(other));
+      return `${pathname}?${next}`;
+    },
+    close: () =>
+      setSearch(
+        current => {
+          const next = new URLSearchParams(current);
+          next.delete('wp');
+          return next;
+        },
+        { replace: true },
+      ),
+  };
 }

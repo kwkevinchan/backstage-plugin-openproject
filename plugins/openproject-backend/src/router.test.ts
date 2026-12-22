@@ -61,6 +61,70 @@ const workPackage = {
   },
 };
 
+/** Work package 92 as it is read alone, with an unsafe description. */
+const singleWorkPackage = {
+  ...workPackage,
+  description: {
+    format: 'markdown',
+    raw: '…',
+    html: '<p>See <a href="/projects/api">the project</a></p><script>x()</script>',
+  },
+  _embedded: { project: project(37, 'api') },
+  _links: {
+    ...workPackage._links,
+    responsible: { href: '/api/v3/users/6', title: 'Dana Miller' },
+  },
+};
+
+const link = (id: number, title: string) => ({
+  href: `/api/v3/work_packages/${id}`,
+  title,
+});
+
+const relations = [
+  {
+    type: 'blocks',
+    reverseType: 'blocked',
+    _links: { from: link(92, 'Add the refund endpoint'), to: link(95, 'Pay') },
+  },
+  {
+    type: 'follows',
+    reverseType: 'precedes',
+    _links: { from: link(96, 'Release'), to: link(92, 'Add the refund') },
+  },
+];
+
+const activity = (id: number, extra: object = {}) => ({
+  id,
+  internal: false,
+  comment: { format: 'markdown', raw: '', html: '' },
+  details: [{ format: 'custom', raw: `Change ${id}`, html: '' }],
+  createdAt: '2026-12-01T00:00:00Z',
+  _links: { user: { href: '/api/v3/users/6' } },
+  ...extra,
+});
+
+const comment = (raw: string) => ({
+  comment: { format: 'markdown', raw, html: `<p onclick="x()">${raw}</p>` },
+  details: [],
+});
+
+const activities = [
+  ...Array.from({ length: 20 }, (_, index) => activity(index + 1)),
+  activity(21, {
+    details: [
+      { format: 'custom', raw: 'Description changed (/journals/9/diff/x)' },
+    ],
+  }),
+  activity(22, { ...comment('Only for us'), internal: true }),
+  activity(23, {
+    ...comment('Looks good'),
+    _links: { user: { href: '/api/v3/users/7' } },
+  }),
+  // A comment that was removed.
+  activity(24, { details: [] }),
+];
+
 /** A stand-in for OpenProject that counts the requests. */
 class FakeOpenProject {
   readonly requests: URL[] = [];
@@ -129,7 +193,33 @@ class FakeOpenProject {
         ]);
       case '/workspaces/38/versions':
         return collection([]);
+      case '/work_packages/92':
+        return singleWorkPackage;
+      case '/work_packages/92/activities':
+        return collection(activities);
+      case '/relations':
+        return collection(relations);
+      case '/users/6':
+        return { _type: 'User', id: 6, name: 'Dana Miller' };
       case '/work_packages':
+        if (url.searchParams.get('filters')?.includes('"parent"')) {
+          return collection([
+            {
+              id: 93,
+              subject: 'Validate the amount',
+              _links: { status: { href: '/api/v3/statuses/1', title: 'New' } },
+            },
+          ]);
+        }
+        if (url.searchParams.get('filters')?.includes('"id"')) {
+          return collection([
+            {
+              id: 95,
+              subject: 'Pay',
+              _links: { status: { href: '/api/v3/statuses/1', title: 'New' } },
+            },
+          ]);
+        }
         if (url.searchParams.get('groupBy') === 'status') {
           const group = (id: number, count: number) => ({
             value: String(id),
@@ -180,6 +270,7 @@ describe('routes', () => {
         component('unlinked'),
         annotated('api', 'api'),
         annotated('both', 'api,web'),
+        annotated('web', 'web'),
         annotated('gone', 'gone'),
         annotated('elsewhere', 'api', { 'openproject.org/instance': 'other' }),
       ],
@@ -290,6 +381,72 @@ describe('routes', () => {
     });
   });
 
+  it('reads everything about one work package', async () => {
+    const { status, body } = await get('api/work-packages/92');
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      id: 92,
+      subject: 'Add the refund endpoint',
+      spentTime: 'PT2H',
+      accountable: { kind: 'user', id: 6, name: 'Dana Miller' },
+      parent: { id: 86, subject: 'Launch' },
+      children: [{ id: 93, subject: 'Validate the amount', status: 'New' }],
+      relations: [
+        { type: 'blocks', other: { id: 95, subject: 'Pay', status: 'New' } },
+        { type: 'precedes', other: { id: 96, subject: 'Release' } },
+      ],
+    });
+    expect(body.descriptionHtml).toBe(
+      `<p>See <a href="${baseUrl}/projects/api" target="_blank" rel="noopener noreferrer">the project</a></p>`,
+    );
+  });
+
+  it('reads the latest activities, newest first', async () => {
+    const { body } = await get('api/work-packages/92/activities');
+
+    // The internal comment and the removed one do not count.
+    expect(body.total).toBe(22);
+    expect(body.items).toHaveLength(20);
+    expect(body.items.slice(0, 3)).toEqual([
+      {
+        id: 23,
+        user: 'Unknown user',
+        createdAt: '2026-12-01T00:00:00Z',
+        commentHtml: '<p>Looks good</p>',
+        changes: [],
+      },
+      {
+        id: 21,
+        user: 'Dana Miller',
+        createdAt: '2026-12-01T00:00:00Z',
+        changes: ['Description changed'],
+      },
+      {
+        id: 20,
+        user: 'Dana Miller',
+        createdAt: '2026-12-01T00:00:00Z',
+        changes: ['Change 20'],
+      },
+    ]);
+    expect(
+      fake.requests.filter(url => url.pathname.includes('/users/')),
+    ).toHaveLength(2);
+  });
+
+  it.each(['web/work-packages/92', 'web/work-packages/92/activities'])(
+    'hides a work package of another project: %s',
+    async path => {
+      // Also when the answer is in the cache.
+      expect((await get(path.replace('web', 'api'))).status).toBe(200);
+
+      const { status, body } = await get(path);
+
+      expect(status).toBe(404);
+      expect(body.error.message).toBe('Work package #92 not found');
+    },
+  );
+
   it('answers the same question from the cache', async () => {
     await get('api/work-packages?type=4,7');
     const before = fake.requests.length;
@@ -301,7 +458,13 @@ describe('routes', () => {
     expect(fake.requests).toHaveLength(before + 1);
   });
 
-  it.each(['summary', 'work-packages', 'filter-options'])(
+  it.each([
+    'summary',
+    'work-packages',
+    'work-packages/92',
+    'work-packages/92/activities',
+    'filter-options',
+  ])(
     'hides %s from a user who cannot read the entity, cached or not',
     async route => {
       expect((await get(`api/${route}`, outsider)).status).toBe(404);
@@ -317,6 +480,8 @@ describe('routes', () => {
     ['unlinked/summary', 404, 'not linked to OpenProject'],
     ['gone/summary', 404, "OpenProject project 'gone' not found"],
     ['elsewhere/summary', 400, "names 'other', which is not configured"],
+    ['api/work-packages/404', 404, 'Work package #404 not found'],
+    ['api/work-packages/x', 400, 'not the id of a work package'],
     ['api/work-packages?type=x', 400, 'Invalid parameter type'],
   ])('answers %s with %s', async (path, status, message) => {
     const response = await get(path);
