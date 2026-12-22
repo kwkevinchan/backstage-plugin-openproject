@@ -1,0 +1,34 @@
+# OpenProject for development and tests. Start it with `yarn openproject:up`,
+# which also sets it up and adds the example data. The container keeps
+# nothing: `yarn openproject:down` removes the data with it.
+#
+# The keys and tokens here are for this local server only. Never use them
+# for a server that others can reach.
+name: backstage-openproject
+
+services:
+  openproject:
+    image: openproject/openproject:17.9.12
+    ports:
+      # Backstage reads OpenProject on this port of the host.
+      - '127.0.0.1:${OPENPROJECT_PORT:-8080}:80'
+    extra_hosts:
+      # Webhooks go to the Backstage backend on the host.
+      - 'host.docker.internal:host-gateway'
+    environment:
+      SECRET_KEY_BASE: local-development-server-only
+      OPENPROJECT_HTTPS: 'false'
+      OPENPROJECT_HOST__NAME: 'localhost:${OPENPROJECT_PORT:-8080}'
+      OPENPROJECT_DEFAULT__LANGUAGE: en
+      OPENPROJECT_SEED__LOCALE: en
+      # No example projects of OpenProject itself; seed.mjs adds ours.
+      OPENPROJECT_SEED__DEMO__DATA: 'false'
+      # Webhooks wait until the journal of a change is complete.
+      OPENPROJECT_JOURNAL__AGGREGATION__TIME__MINUTES: '0'
+    volumes:
+      - ./setup.rb:/setup.rb:ro
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost/health_checks/default']
+      interval: 5s
+      timeout: 5s
+      retries: 120

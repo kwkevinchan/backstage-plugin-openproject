@@ -1,0 +1,50 @@
+app:
+  title: OpenProject plugin development
+  baseUrl: http://localhost:3000
+  extensions:
+    # New frontend system app: show the catalog on the start page.
+    - page:catalog:
+        config:
+          path: /
+
+organization:
+  name: Example
+
+backend:
+  baseUrl: http://localhost:7007
+  listen:
+    port: 7007
+  csp:
+    connect-src: ["'self'", 'http:', 'https:']
+  cors:
+    origin: http://localhost:3000
+    methods: [GET, HEAD, PATCH, POST, PUT, DELETE]
+    credentials: true
+  database:
+    client: better-sqlite3
+    connection: ':memory:'
+
+auth:
+  providers:
+    # Signs in as the catalog user in examples/org.yaml.
+    guest:
+      userEntityRef: user:default/guest
+
+catalog:
+  rules:
+    - allow: [Component, System, API, Resource, Location]
+  locations:
+    # File locations are relative to the backend process (packages/backend).
+    - type: file
+      target: ../../examples/entities.yaml
+    - type: file
+      target: ../../examples/org.yaml
+      rules:
+        - allow: [User, Group]
+
+# The defaults fit the test server of `yarn openproject:up`.
+openproject:
+  instances:
+    - name: default
+      baseUrl: ${OPENPROJECT_BASE_URL:-http://localhost:8080}
+      token: ${OPENPROJECT_TOKEN:-local-development-bot-token}

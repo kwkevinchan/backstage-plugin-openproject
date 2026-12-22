@@ -4,14 +4,14 @@ Backstage plugins that bring [OpenProject](https://www.openproject.org/) work pa
 
 > **Status:** under development. Nothing is published to npm yet.
 
-## Planned packages
+## Packages
 
-| Package | Purpose |
-| --- | --- |
-| `@kwkevinchan/backstage-plugin-openproject-common` | Shared types, annotation helpers and the OpenProject API client |
-| `@kwkevinchan/backstage-plugin-openproject-backend` | Backend routes, permission checks, caching, actions and webhook handling |
-| `@kwkevinchan/backstage-plugin-openproject` | Frontend: entity overview card, work package table, details drawer and project tree |
-| `@kwkevinchan/backstage-plugin-catalog-backend-module-openproject` | Catalog provider that imports OpenProject projects as `Resource` entities |
+| Package                                                            | Purpose                                                                             |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `@kwkevinchan/backstage-plugin-openproject-common`                 | Shared types, annotation helpers and the OpenProject API client                     |
+| `@kwkevinchan/backstage-plugin-openproject-backend`                | Backend routes, permission checks, caching, actions and webhook handling            |
+| `@kwkevinchan/backstage-plugin-openproject`                        | Frontend: entity overview card, work package table, details drawer and project tree |
+| `@kwkevinchan/backstage-plugin-catalog-backend-module-openproject` | Catalog provider that imports OpenProject projects as `Resource` entities           |
 
 ## Planned features
 
@@ -25,6 +25,45 @@ Backstage plugins that bring [OpenProject](https://www.openproject.org/) work pa
 The plugins use one OpenProject API token on the backend. What a user can see in Backstage follows their read access to the catalog entity.
 
 Targets OpenProject 17 (Community edition) and Backstage 1.56.
+
+## Configuration
+
+```yaml
+openproject:
+  annotationPrefix: openproject.org # default
+  instances: # exactly one for now
+    - name: default
+      baseUrl: https://openproject.example.com
+      token: ${OPENPROJECT_TOKEN} # API token of a bot account
+```
+
+The full list of options is in
+[`plugins/openproject-backend/config.d.ts`](plugins/openproject-backend/config.d.ts).
+
+Link an entity of any kind to one or more OpenProject projects, by project
+identifier:
+
+```yaml
+metadata:
+  annotations:
+    openproject.org/project: payment-api,payment-web
+```
+
+With one project, `openproject.org/query-id` can name a saved public query of
+OpenProject.
+
+## Setting up OpenProject
+
+1. Create a user for the bot, and an API token in its account settings.
+2. Create a project role with the permissions _View work packages_ and _View
+   spent time_, and add the bot with this role to **every** project that
+   Backstage may show. OpenProject does not pass memberships on to
+   subprojects.
+
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). `yarn openproject:up` starts an
+OpenProject with example data in Docker.
 
 ## License
 
