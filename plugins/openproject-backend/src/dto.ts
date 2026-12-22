@@ -66,7 +66,7 @@ export const toPrincipalDto = ({
 });
 
 /** A user or group that a work package links to. */
-function linkedPrincipal(
+export function linkedPrincipal(
   workPackage: HalWorkPackage,
   rel: string,
 ): PrincipalDto | undefined {

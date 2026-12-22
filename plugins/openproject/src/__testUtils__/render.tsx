@@ -25,7 +25,9 @@ import {
   TestApiProvider,
 } from '@backstage/test-utils';
 import type {
+  ActivityPage,
   FilterOptions,
+  WorkPackageDetail,
   WorkPackageDto,
   WorkPackagePage,
   WorkPackageSummary,
@@ -81,6 +83,16 @@ export const workPackage = (
   ...change,
 });
 
+export const detail = (
+  change: Partial<WorkPackageDetail> = {},
+): WorkPackageDetail => ({
+  ...workPackage(),
+  descriptionHtml: '<p>Pays the money back.</p>',
+  children: [],
+  relations: [],
+  ...change,
+});
+
 export const pageOf = (
   items: WorkPackageDto[],
   change: Partial<WorkPackagePage> = {},
@@ -97,6 +109,15 @@ export const createApi = () => ({
   getSummary: jest.fn(async (_entity: Entity) => summary),
   listWorkPackages: jest.fn(async (_entity: Entity, _query: URLSearchParams) =>
     pageOf([workPackage()]),
+  ),
+  getWorkPackage: jest.fn(async (_entity: Entity, id: number) =>
+    detail({ id, url: `https://op.example.com/work_packages/${id}` }),
+  ),
+  getActivities: jest.fn(
+    async (_entity: Entity, _id: number): Promise<ActivityPage> => ({
+      items: [],
+      total: 0,
+    }),
   ),
   getFilterOptions: jest.fn(async (_entity: Entity) => options),
 });

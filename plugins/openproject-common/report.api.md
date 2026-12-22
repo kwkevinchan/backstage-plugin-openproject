@@ -8,6 +8,24 @@ import { CustomErrorBase } from '@backstage/errors';
 import type { Entity } from '@backstage/catalog-model';
 
 // @public
+export interface ActivityDto {
+  changes: string[];
+  commentHtml?: string;
+  createdAt: string;
+  // (undocumented)
+  id: number;
+  // (undocumented)
+  user: string;
+}
+
+// @public
+export interface ActivityPage {
+  items: ActivityDto[];
+  // (undocumented)
+  total: number;
+}
+
+// @public
 export const DEFAULT_ANNOTATION_PREFIX = 'openproject.org';
 
 // @public
@@ -27,6 +45,19 @@ export interface FilterOptions {
     name: string;
     sharedBy?: string;
   }[];
+}
+
+// @public
+export interface HalActivity extends HalResource {
+  // (undocumented)
+  comment?: HalFormattable;
+  // (undocumented)
+  createdAt: string;
+  // (undocumented)
+  details: HalFormattable[];
+  // (undocumented)
+  id: number;
+  internal?: boolean;
 }
 
 // @public
@@ -121,6 +152,15 @@ export interface HalQuery extends HalResource {
 }
 
 // @public
+export interface HalRelation extends HalResource {
+  // (undocumented)
+  id: number;
+  reverseType: string;
+  // (undocumented)
+  type: string;
+}
+
+// @public
 export interface HalResource {
   // (undocumented)
   _embedded?: Record<string, unknown>;
@@ -202,6 +242,16 @@ export function hasOpenProjectAnnotation(
 ): boolean;
 
 // @public
+export interface LinkedWorkPackageDto {
+  // (undocumented)
+  id: number;
+  // (undocumented)
+  status?: string;
+  // (undocumented)
+  subject?: string;
+}
+
+// @public
 export interface OpenProjectAnnotationNames {
   instance: string;
   parentProject: string;
@@ -232,11 +282,14 @@ export class OpenProjectClient {
   constructor(options: OpenProjectClientOptions);
   getProject(project: string | number): Promise<HalProject>;
   getQuery(id: number): Promise<HalQuery>;
+  getUser(id: number): Promise<HalPrincipal>;
   getWorkPackage(id: number): Promise<HalWorkPackage>;
+  listActivities(workPackageId: number): Promise<HalActivity[]>;
   listAvailableAssignees(workspace: string | number): Promise<HalPrincipal[]>;
   listProjects(
     options?: OpenProjectListOptions,
   ): Promise<HalCollection<HalProject>>;
+  listRelations(workPackageId: number): Promise<HalRelation[]>;
   listStatuses(): Promise<HalStatus[]>;
   listTypes(workspace: string | number): Promise<HalType[]>;
   listVersions(workspace: string | number): Promise<HalVersion[]>;
@@ -370,6 +423,18 @@ export interface StatusDto {
   isClosed: boolean;
   // (undocumented)
   name: string;
+}
+
+// @public
+export interface WorkPackageDetail extends WorkPackageDto {
+  // (undocumented)
+  accountable?: PrincipalDto;
+  children: LinkedWorkPackageDto[];
+  descriptionHtml: string;
+  relations: {
+    type: string;
+    other: LinkedWorkPackageDto;
+  }[];
 }
 
 // @public

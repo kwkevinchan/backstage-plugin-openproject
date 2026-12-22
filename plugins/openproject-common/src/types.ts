@@ -101,6 +101,63 @@ export interface WorkPackagePage {
 }
 
 /**
+ * Another work package that one is connected to. Without a subject and a
+ * status when OpenProject does not tell them.
+ *
+ * @public
+ */
+export interface LinkedWorkPackageDto {
+  id: number;
+  subject?: string;
+  status?: string;
+}
+
+/**
+ * Everything the drawer shows of a work package, except its activities.
+ *
+ * OpenProject leaves out the parent, the children and the relations that the
+ * bot cannot see.
+ *
+ * @public
+ */
+export interface WorkPackageDetail extends WorkPackageDto {
+  /** Sanitized. */
+  descriptionHtml: string;
+  accountable?: PrincipalDto;
+  /** At most 50. */
+  children: LinkedWorkPackageDto[];
+  /** `type` is seen from this work package, for example `blocks`. */
+  relations: { type: string; other: LinkedWorkPackageDto }[];
+}
+
+/**
+ * A comment or a change of a work package.
+ *
+ * @public
+ */
+export interface ActivityDto {
+  id: number;
+  user: string;
+  /** ISO 8601 */
+  createdAt: string;
+  /** Sanitized. */
+  commentHtml?: string;
+  /** One line for each changed field, in the language of the bot account. */
+  changes: string[];
+}
+
+/**
+ * The latest activities, newest first.
+ *
+ * @public
+ */
+export interface ActivityPage {
+  /** At most 20. */
+  items: ActivityDto[];
+  total: number;
+}
+
+/**
  * How many work packages there are.
  *
  * @public

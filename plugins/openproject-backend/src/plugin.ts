@@ -23,8 +23,10 @@ import {
   OpenProjectClient,
   readOpenProjectConfig,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
+import { OpenProjectSource } from './OpenProjectSource';
 import { createRouter } from './router';
 import { EntityScopeReader } from './scope';
+import { WorkPackageDetailReader } from './WorkPackageDetailReader';
 import { WorkPackageReader } from './WorkPackageReader';
 
 /**
@@ -52,16 +54,18 @@ export const openProjectPlugin = createBackendPlugin({
           `Using OpenProject instance '${instance.name}' at ${instance.baseUrl}`,
         );
 
+        const source = new OpenProjectSource({
+          client: new OpenProjectClient(instance),
+          instance,
+          cache,
+          logger,
+        });
         httpRouter.use(
           await createRouter({
             httpAuth,
             scopes: new EntityScopeReader({ catalog, config: openProject }),
-            workPackages: new WorkPackageReader({
-              client: new OpenProjectClient(instance),
-              cache,
-              instance,
-              logger,
-            }),
+            workPackages: new WorkPackageReader(source),
+            details: new WorkPackageDetailReader(source),
           }),
         );
         httpRouter.addAuthPolicy({

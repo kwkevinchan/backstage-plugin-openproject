@@ -17,7 +17,9 @@
 import type { Server } from 'node:http';
 import { mockCredentials } from '@backstage/backend-test-utils';
 import type {
+  ActivityPage,
   FilterOptions,
+  WorkPackageDetail,
   WorkPackagePage,
   WorkPackageSummary,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
@@ -37,11 +39,14 @@ const describeWithServer = baseUrl ? describe : describe.skip;
 describeWithServer('routes with an OpenProject server', () => {
   let server: Server;
 
-  /** Asks OpenProject itself, as the bot. */
-  const askOpenProject = async (path: string) => {
+  /** Asks OpenProject itself, as the bot unless told otherwise. */
+  const askOpenProject = async (
+    path: string,
+    token = 'local-development-bot-token',
+  ) => {
     const response = await fetch(`${baseUrl}/api/v3${path}`, {
       headers: {
-        authorization: `Basic ${btoa('apikey:local-development-bot-token')}`,
+        authorization: `Basic ${btoa(`apikey:${token}`)}`,
       },
     });
     return response.json();
@@ -211,5 +216,115 @@ describeWithServer('routes with an OpenProject server', () => {
       (await get<WorkPackagePage>('query/work-packages?status=closed')).total,
     ).toBe(0);
     expect((await get<WorkPackageSummary>('query/summary')).total).toBe(5);
+  });
+
+  describe('one work package', () => {
+    const idOf = async (subject: string) =>
+      (
+        await get<WorkPackagePage>(
+          `suite/work-packages?status=all&q=${encodeURIComponent(subject)}`,
+        )
+      ).items[0].id;
+
+    it('has its parent, its children and its relations', async () => {
+      const refunds = await get<WorkPackageDetail>(
+        `suite/work-packages/${await idOf('Add the refund endpoint')}`,
+      );
+      expect(refunds).toMatchObject({
+        percentageDone: 40,
+        parent: { subject: 'Launch payments 2.0' },
+        children: [
+          { subject: 'Refund: validate the amount', status: 'New' },
+          { subject: 'Refund: write the audit log', status: 'New' },
+        ],
+        relations: [],
+      });
+
+      const timeout = await get<WorkPackageDetail>(
+        `suite/work-packages/${await idOf('Card requests time out')}`,
+      );
+      expect(
+        timeout.relations.map(({ type, other }) => [
+          type,
+          other.subject,
+          other.status,
+        ]),
+      ).toEqual(
+        expect.arrayContaining([
+          ['relates', 'Raise the connection pool limit', 'In progress'],
+          ['relates', 'Show card errors in the checkout', 'In progress'],
+        ]),
+      );
+    });
+
+    it('does not tell of relatives that the bot cannot see', async () => {
+      const child = await get<WorkPackageDetail>(
+        `suite/work-packages/${await idOf('Translate the receipt page')}`,
+      );
+      const related = await get<WorkPackageDetail>(
+        `suite/work-packages/${await idOf('Show card errors')}`,
+      );
+
+      expect(child.parent).toBeUndefined();
+      expect(related.relations.map(({ other }) => other.subject)).toEqual([
+        'Card requests time out under load',
+      ]);
+    });
+
+    it('has a safe description', async () => {
+      const { descriptionHtml } = await get<WorkPackageDetail>(
+        `suite/work-packages/${await idOf('Show card errors')}`,
+      );
+
+      expect(descriptionHtml).toContain('<strong>checkout</strong>');
+      expect(descriptionHtml).toContain('<table>');
+      expect(descriptionHtml).not.toMatch(/<script|onerror|javascript:|<img/);
+    });
+
+    it('has its changes', async () => {
+      const id = await idOf('Add the refund endpoint');
+      const { items, total } = await get<ActivityPage>(
+        `suite/work-packages/${id}/activities`,
+      );
+
+      expect(total).toBe(items.length);
+      expect(items.length).toBeGreaterThan(0);
+      // Written by the administrator, who is in no project of the bot.
+      expect(items.at(-1)!.user).toBe('Unknown user');
+      expect(items.flatMap(({ changes }) => changes).join()).toContain(
+        'Subject set to Add the refund endpoint',
+      );
+    });
+
+    const statusOf = async (path: string) => {
+      const { status } = await request(server)
+        .get(`/api/openproject/entity/component/default/${path}`)
+        .set('authorization', mockCredentials.user.header());
+      return status;
+    };
+
+    it('is found only in the projects of the entity', async () => {
+      const id = await idOf('Show card errors');
+
+      expect(await statusOf(`api/work-packages/${id}`)).toBe(404);
+    });
+
+    it.each(['', '/activities'])(
+      'is not found when the bot cannot see it or when there is none%s',
+      async suffix => {
+        const { _embedded } = await askOpenProject(
+          '/work_packages?pageSize=100&filters=[]',
+          'local-development-admin-token',
+        );
+        const hidden = _embedded.elements.find(
+          (item: { subject: string }) => item.subject === 'Hidden plan',
+        );
+
+        expect(
+          await statusOf(`suite/work-packages/${hidden.id}${suffix}`),
+        ).toBe(404);
+        expect(await statusOf(`suite/work-packages/999999${suffix}`)).toBe(404);
+      },
+    );
   });
 });

@@ -13,10 +13,13 @@ Backstage plugins that bring [OpenProject](https://www.openproject.org/) work pa
 | `@kwkevinchan/backstage-plugin-openproject`                        | Frontend: entity overview card, work package table, details drawer and project tree |
 | `@kwkevinchan/backstage-plugin-catalog-backend-module-openproject` | Catalog provider that imports OpenProject projects as `Resource` entities           |
 
+## Features
+
+- Shows the work packages of OpenProject projects on any catalog entity with the `openproject.org/project` annotation: the numbers by status on the overview, and a tab with a filtered, paged table.
+- Opens a work package next to the table, with its description, latest activity, parent, children and relations. The address of the page leads to the same work package.
+
 ## Planned features
 
-- Show the open work packages of an OpenProject project on any catalog entity, using the `openproject.org/project` annotation.
-- Open a work package in a side drawer with its description, recent activity, parent, children and relations.
 - Import OpenProject projects into the catalog, with subprojects linked through `partOf` / `hasPart`.
 - Browse the project tree under any entity.
 - Actions for reading, creating and commenting on work packages, for use by other Backstage plugins and AI agents.
@@ -93,7 +96,11 @@ numbers on the card lead to the tab.
 2. Create a project role with the permissions _View work packages_ and _View
    spent time_, and add the bot with this role to **every** project that
    Backstage may show. OpenProject does not pass memberships on to
-   subprojects.
+   subprojects. Without _View spent time_, the plugin leaves the time spent
+   out.
+3. OpenProject hides from the bot what is outside its projects. A parent, a
+   child or a relation there does not appear in Backstage, and an author the
+   bot shares no project with is an _Unknown user_.
 
 ## Development
 

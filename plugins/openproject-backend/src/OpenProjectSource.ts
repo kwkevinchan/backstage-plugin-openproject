@@ -1,0 +1,135 @@
+/*
+ * Copyright 2026 The backstage-plugin-openproject Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type {
+  CacheService,
+  LoggerService,
+} from '@backstage/backend-plugin-api';
+import type { JsonValue } from '@backstage/types';
+import {
+  OpenProjectApiError,
+  type OpenProjectClient,
+  type OpenProjectInstanceConfig,
+  type ProjectDto,
+  type StatusDto,
+} from '@kwkevinchan/backstage-plugin-openproject-common';
+import { toProjectDto, toStatusDto } from './dto';
+import { toUpstreamError } from './errors';
+
+/**
+ * OpenProject as the bot account sees it, behind the cache.
+ *
+ * It does not check who asks: callers get the scope from
+ * `EntityScopeReader`, which does. The answers are the same for every user,
+ * so the cache keys name no user.
+ */
+export class OpenProjectSource {
+  readonly client: OpenProjectClient;
+  readonly instance: OpenProjectInstanceConfig;
+  private readonly cache: CacheService;
+  private readonly logger: LoggerService;
+
+  constructor(options: {
+    client: OpenProjectClient;
+    instance: OpenProjectInstanceConfig;
+    cache: CacheService;
+    logger: LoggerService;
+  }) {
+    this.client = options.client;
+    this.instance = options.instance;
+    this.cache = options.cache;
+    this.logger = options.logger;
+  }
+
+  /**
+   * Returns the cached value of a key, or loads and keeps it. An error of
+   * `load` becomes the error for the caller.
+   */
+  async cached<T>(
+    key: string,
+    load: () => Promise<T>,
+    notFound = 'Not found in OpenProject',
+  ): Promise<T> {
+    const fullKey = `${this.instance.name}:${key}`;
+    const hit = await this.cache.get<JsonValue>(fullKey);
+    if (hit !== undefined) return hit as T;
+
+    let value: T;
+    try {
+      value = await load();
+    } catch (error) {
+      throw toUpstreamError(error, { notFound, logger: this.logger });
+    }
+    await this.cache.set(fullKey, value as JsonValue, {
+      ttl: this.instance.cacheTtlMs,
+    });
+    return value;
+  }
+
+  /**
+   * The id of a project with its version number, for the key of an answer
+   * that depends on the project. Another version means another key.
+   */
+  async versionedId(projectId: number): Promise<string> {
+    const version = await this.cache.get<number>(
+      `${this.instance.name}:version:${projectId}`,
+    );
+    return `${projectId}@${version ?? 0}`;
+  }
+
+  async getProjects(identifiers: string[]): Promise<ProjectDto[]> {
+    return Promise.all(
+      identifiers.map(identifier =>
+        this.cached(
+          `project:${identifier}`,
+          async () =>
+            toProjectDto(
+              this.instance.baseUrl,
+              await this.client.getProject(identifier),
+            ),
+          `OpenProject project '${identifier}' not found`,
+        ),
+      ),
+    );
+  }
+
+  async getStatuses(): Promise<StatusDto[]> {
+    return this.cached('statuses', async () =>
+      (await this.client.listStatuses()).map(toStatusDto),
+    );
+  }
+
+  /** The bot sees only people that it shares a project with. */
+  async getUserName(id: number): Promise<string | undefined> {
+    const { name } = await this.cached<{ name?: string }>(
+      `user:${id}`,
+      async () => {
+        try {
+          return { name: (await this.client.getUser(id)).name };
+        } catch (error) {
+          if (
+            error instanceof OpenProjectApiError &&
+            error.statusCode === 404
+          ) {
+            return {};
+          }
+          throw error;
+        }
+      },
+    );
+    return name;
+  }
+}
