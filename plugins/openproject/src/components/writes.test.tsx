@@ -323,4 +323,78 @@ describe('changing a work package', () => {
     await waitFor(() => expect(drawer.getAllByRole('alert')).toHaveLength(2));
     expect(api.getWorkPackage).toHaveBeenCalledTimes(3);
   });
+
+  it('keeps the comment and the warnings when it cannot read again', async () => {
+    const api = editable();
+    api.addComment.mockRejectedValue(unconfirmed);
+    api.updateStatus.mockRejectedValue(unconfirmed);
+    await render(api, { address: '/?wp=92' });
+    const drawer = await findDrawer();
+    const field = await drawer.findByLabelText(/New comment/);
+    await userEvent.type(field, 'Hello');
+    // Now OpenProject is gone.
+    const gone = failure(502, 'OpenProjectUnavailableError', 'It is down');
+    api.getWorkPackage.mockRejectedValue(gone);
+    api.listWorkPackages.mockRejectedValue(gone);
+    api.getActivities.mockRejectedValue(gone);
+
+    await userEvent.click(drawer.getByRole('button', { name: 'Add comment' }));
+
+    expect(
+      await drawer.findByText('The work package could not be read'),
+    ).toBeVisible();
+    expect(drawer.getByLabelText(/New comment/)).toHaveValue('Hello');
+    expect(drawer.getByText(/did not confirm the change/)).toBeVisible();
+
+    await choose(drawer.getByRole('button', { name: /Status/ }), 'Closed');
+    await waitFor(() =>
+      expect(drawer.getAllByText(/did not confirm the change/)).toHaveLength(2),
+    );
+    expect(drawer.getByLabelText(/New comment/)).toHaveValue('Hello');
+
+    // It goes away when OpenProject is back.
+    api.updateStatus.mockResolvedValue({ id: 92, status: 'Closed' });
+    api.getWorkPackage.mockResolvedValue(detail());
+    await choose(drawer.getByRole('button', { name: /Status/ }), 'Closed');
+    await waitFor(() =>
+      expect(
+        drawer.queryByText('The work package could not be read'),
+      ).not.toBeInTheDocument(),
+    );
+    expect(drawer.getByLabelText(/New comment/)).toHaveValue('Hello');
+  });
+
+  it('keeps what was typed for a new one when it cannot read again', async () => {
+    const api = createApi();
+    api.createWorkPackage.mockRejectedValue(unconfirmed);
+    await render(api);
+    const dialog = await openDialog();
+    await userEvent.type(dialog.getByLabelText(/Subject/), 'Pay later');
+    const submit = dialog.getByRole('button', { name: 'Create' });
+    await waitFor(() => expect(submit).toBeEnabled());
+    api.listWorkPackages.mockRejectedValue(new Error('It is down'));
+
+    await userEvent.click(submit);
+
+    expect(await screen.findByText('It is down')).toBeInTheDocument();
+    expect(
+      dialog.getByText('The work package may have been created'),
+    ).toBeVisible();
+    expect(dialog.getByLabelText(/Subject/)).toHaveValue('Pay later');
+  });
+
+  it('says that it was created when the list cannot be read again', async () => {
+    const api = createApi();
+    await render(api);
+    const dialog = await openDialog();
+    await userEvent.type(dialog.getByLabelText(/Subject/), 'Pay later');
+    const submit = dialog.getByRole('button', { name: 'Create' });
+    await waitFor(() => expect(submit).toBeEnabled());
+    api.listWorkPackages.mockRejectedValue(new Error('It is down'));
+
+    await userEvent.click(submit);
+
+    expect(await screen.findByText('It is down')).toBeVisible();
+    expect(screen.getByText('Work package #101 was created')).toBeVisible();
+  });
 });

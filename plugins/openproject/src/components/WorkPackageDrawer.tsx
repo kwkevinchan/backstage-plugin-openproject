@@ -33,6 +33,7 @@ import { formatDuration } from './format';
 import { HtmlContent } from './HtmlContent';
 import { StatusLabel } from './StatusLabel';
 import { StatusSelect } from './StatusSelect';
+import { useLastValue } from './useLastValue';
 import { useWriteEnabled } from './useWriteEnabled';
 
 /** How OpenProject calls the types of relations on its pages. */
@@ -199,10 +200,12 @@ export function WorkPackageDrawer(props: {
   };
   const api = useApi(openProjectApiRef);
   const canWrite = useWriteEnabled();
-  const { value, loading, error } = useAsync(
+  const detail = useAsync(
     () => api.getWorkPackage(entity, id),
     [api, entity, id, revision],
   );
+  const { error } = detail;
+  const value = useLastValue(detail.value);
 
   return (
     <aside
@@ -222,7 +225,7 @@ export function WorkPackageDrawer(props: {
             onPress={onClose}
           />
         </Flex>
-        {loading && !value && <Skeleton width="100%" height={240} />}
+        {detail.loading && !value && <Skeleton width="100%" height={240} />}
         {error &&
           (isNotFound(error) ? (
             <Alert
