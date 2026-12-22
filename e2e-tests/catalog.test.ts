@@ -73,7 +73,8 @@ test('includes the subprojects in the table', async ({ page }) => {
     0,
   );
 
-  await page.getByRole('switch', { name: 'Include subprojects' }).click();
+  // The switch itself is an input behind its picture.
+  await page.getByText('Include subprojects').click();
 
   await expect(page).toHaveURL(/\?includeSubprojects=true$/);
   await expect(
