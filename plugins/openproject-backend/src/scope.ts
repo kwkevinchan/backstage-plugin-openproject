@@ -23,10 +23,14 @@ import {
   openProjectAnnotations,
   readOpenProjectEntityRef,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
+import { findSubprojects } from './subprojects';
 
 /** The part of OpenProject that a request may read. */
 export interface EntityScope {
-  /** Identifiers of the projects in the annotation of the entity. */
+  /**
+   * Identifiers of the projects in the annotation of the entity, and of
+   * their subprojects when the caller asked for them.
+   */
   projects: string[];
   queryId?: number;
 }
@@ -47,6 +51,7 @@ export class EntityScopeReader {
   async read(
     entityRef: CompoundEntityRef,
     credentials: BackstageCredentials,
+    options: { includeSubprojects: boolean },
   ): Promise<EntityScope> {
     const { catalog, config } = this.options;
     const entity = await catalog.getEntityByRef(entityRef, { credentials });
@@ -62,6 +67,18 @@ export class EntityScopeReader {
         `Annotation ${instance} names '${ref.instance}', which is not configured`,
       );
     }
-    return { projects: ref.projects, queryId: ref.queryId };
+    const subprojects = options.includeSubprojects
+      ? await findSubprojects(entity, {
+          annotationPrefix: config.annotationPrefix,
+          readEntities: async entityRefs =>
+            (
+              await catalog.getEntitiesByRefs({ entityRefs }, { credentials })
+            ).items,
+        })
+      : [];
+    return {
+      projects: [...new Set([...ref.projects, ...subprojects])],
+      queryId: ref.queryId,
+    };
   }
 }

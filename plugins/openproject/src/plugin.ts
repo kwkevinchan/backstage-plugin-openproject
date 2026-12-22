@@ -23,7 +23,7 @@ import {
   fetchApiRef,
 } from '@backstage/core-plugin-api';
 import { OpenProjectBackendClient, openProjectApiRef } from './api';
-import { entityContentRouteRef } from './routes';
+import { catalogIndexRouteRef, entityContentRouteRef } from './routes';
 
 /**
  * Frontend plugin for OpenProject.
@@ -40,6 +40,7 @@ export const openProjectPlugin = createPlugin({
     }),
   ],
   routes: { entityContent: entityContentRouteRef },
+  externalRoutes: { catalogIndex: catalogIndexRouteRef },
 });
 
 /**
@@ -74,5 +75,22 @@ export const EntityOpenProjectContent: () => JSX.Element =
           m => m.WorkPackagesContent,
         ),
       mountPoint: entityContentRouteRef,
+    }),
+  );
+
+/**
+ * Card with the subprojects of an OpenProject project in the catalog and
+ * their numbers of work packages, for the overview of a Resource.
+ *
+ * @public
+ */
+export const EntityOpenProjectSubprojectsCard: () => JSX.Element | null =
+  openProjectPlugin.provide(
+    createComponentExtension({
+      name: 'EntityOpenProjectSubprojectsCard',
+      component: {
+        lazy: () =>
+          import('./components/SubprojectsCard').then(m => m.SubprojectsCard),
+      },
     }),
   );

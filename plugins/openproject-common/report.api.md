@@ -242,6 +242,9 @@ export function hasOpenProjectAnnotation(
 ): boolean;
 
 // @public
+export function isOpenProjectResource(entity: Entity): boolean;
+
+// @public
 export interface LinkedWorkPackageDto {
   // (undocumented)
   id: number;
@@ -250,6 +253,9 @@ export interface LinkedWorkPackageDto {
   // (undocumented)
   subject?: string;
 }
+
+// @public
+export const OPENPROJECT_RESOURCE_TYPE = 'openproject-project';
 
 // @public
 export interface OpenProjectAnnotationNames {
@@ -413,6 +419,12 @@ export function readOpenProjectEntityRef(
   entity: Entity,
   prefix?: string,
 ): OpenProjectEntityRef | undefined;
+
+// @public
+export const RELATION_TRACKED_IN = 'trackedIn';
+
+// @public
+export const RELATION_TRACKS = 'tracks';
 
 // @public
 export interface StatusDto {

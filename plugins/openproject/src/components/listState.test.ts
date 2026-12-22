@@ -27,6 +27,7 @@ describe('list state', () => {
       version: ['17'],
       q: 'refund',
       overdue: true,
+      includeSubprojects: true,
       page: 3,
       pageSize: 50,
     };

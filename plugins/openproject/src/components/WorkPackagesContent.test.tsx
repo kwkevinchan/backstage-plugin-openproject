@@ -138,6 +138,34 @@ describe('WorkPackagesContent', () => {
     );
   });
 
+  it('adds the subprojects, their filters and a column for the project', async () => {
+    const api = createApi();
+    await renderOnEntity(WorkPackagesContent, api, { address: '/?page=2' });
+    await row(/Add the refund endpoint/);
+    expect(api.getFilterOptions.mock.lastCall![1]).toEqual({
+      includeSubprojects: false,
+    });
+
+    await userEvent.click(
+      screen.getByRole('switch', { name: 'Include subprojects' }),
+    );
+
+    expect(
+      await screen.findByRole('columnheader', { name: 'Project' }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('address')).toHaveTextContent(
+      '/?includeSubprojects=true',
+    );
+    await waitFor(() =>
+      expect(lastQuery(api)).toBe(
+        'includeSubprojects=true&offset=1&pageSize=20',
+      ),
+    );
+    expect(api.getFilterOptions.mock.lastCall![1]).toEqual({
+      includeSubprojects: true,
+    });
+  });
+
   it('searches after a pause', async () => {
     const api = createApi();
     await renderOnEntity(WorkPackagesContent, api);

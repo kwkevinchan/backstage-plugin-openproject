@@ -18,7 +18,17 @@ import {
   coreServices,
   createBackendModule,
 } from '@backstage/backend-plugin-api';
-import { readOpenProjectConfig } from '@kwkevinchan/backstage-plugin-openproject-common';
+import {
+  catalogProcessingExtensionPoint,
+  catalogServiceRef,
+} from '@backstage/plugin-catalog-node';
+import {
+  OpenProjectClient,
+  readOpenProjectConfig,
+} from '@kwkevinchan/backstage-plugin-openproject-common';
+import { OpenProjectEntityProvider } from './OpenProjectEntityProvider';
+import { OpenProjectProcessor } from './OpenProjectProcessor';
+import { readProviderConfig } from './providerConfig';
 
 /**
  * Catalog backend module for OpenProject.
@@ -31,11 +41,42 @@ export const catalogModuleOpenProject = createBackendModule({
   register(env) {
     env.registerInit({
       deps: {
+        auth: coreServices.auth,
+        catalog: catalogServiceRef,
         config: coreServices.rootConfig,
+        logger: coreServices.logger,
+        processing: catalogProcessingExtensionPoint,
+        scheduler: coreServices.scheduler,
       },
-      async init({ config }) {
-        // Reading the section here stops the start when it is invalid.
-        readOpenProjectConfig(config);
+      async init({ auth, catalog, config, logger, processing, scheduler }) {
+        // Reading both sections here stops the start when one is invalid.
+        const openProject = readOpenProjectConfig(config);
+        const { instance } = openProject;
+        const provider = readProviderConfig(config, instance.name);
+        if (!provider) {
+          logger.info(
+            `No projects are imported: catalog.providers.openproject.${instance.name} is not set`,
+          );
+          return;
+        }
+
+        processing.addEntityProvider(
+          new OpenProjectEntityProvider({
+            auth,
+            catalog,
+            client: new OpenProjectClient(instance),
+            config: provider,
+            logger,
+            openProject,
+            taskRunner: scheduler.createScheduledTaskRunner(provider.schedule),
+          }),
+        );
+        processing.addProcessor(
+          new OpenProjectProcessor({
+            config: openProject,
+            namespace: provider.namespace,
+          }),
+        );
       },
     });
   },

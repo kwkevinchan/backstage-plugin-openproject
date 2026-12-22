@@ -35,6 +35,7 @@ export interface ListState {
   version: string[];
   q: string;
   overdue: boolean;
+  includeSubprojects: boolean;
   page: number;
   pageSize: number;
 }
@@ -52,6 +53,7 @@ export const readListState = (search: URLSearchParams): ListState => ({
   version: readList(search, 'version'),
   q: search.get('q') ?? '',
   overdue: search.get('overdue') === 'true',
+  includeSubprojects: search.get('includeSubprojects') === 'true',
   page: readPositive(search.get('page'), 1),
   pageSize: readPositive(search.get('pageSize'), DEFAULT_PAGE_SIZE),
 });
@@ -73,6 +75,7 @@ export function writeListState(
   set('version', state.version?.join(','));
   set('q', state.q);
   set('overdue', state.overdue ? 'true' : undefined);
+  set('includeSubprojects', state.includeSubprojects ? 'true' : undefined);
   set('page', state.page && state.page > 1 ? String(state.page) : undefined);
   set(
     'pageSize',

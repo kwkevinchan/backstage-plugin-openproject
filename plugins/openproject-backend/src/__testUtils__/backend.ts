@@ -46,6 +46,25 @@ export const component = (
   spec: { type: 'service', lifecycle: 'experimental', owner: 'guests' },
 });
 
+/** The entity of a project as the catalog module imports it. */
+export const projectResource = (
+  identifier: string,
+  ...subprojects: string[]
+): Entity => ({
+  apiVersion: 'backstage.io/v1alpha1',
+  kind: 'Resource',
+  metadata: {
+    name: identifier,
+    namespace: 'default',
+    annotations: { 'openproject.org/project': identifier },
+  },
+  spec: { type: 'openproject-project', owner: 'guests' },
+  relations: subprojects.map(name => ({
+    type: 'hasPart',
+    targetRef: `resource:default/${name}`,
+  })),
+});
+
 /** Starts the plugin with a catalog that hides everything from `outsider`. */
 export async function startOpenProjectBackend(options: {
   instance: JsonObject;

@@ -119,7 +119,10 @@ export const createApi = () => ({
       total: 0,
     }),
   ),
-  getFilterOptions: jest.fn(async (_entity: Entity) => options),
+  getFilterOptions: jest.fn(
+    async (_entity: Entity, _options: { includeSubprojects: boolean }) =>
+      options,
+  ),
 });
 
 function Address() {

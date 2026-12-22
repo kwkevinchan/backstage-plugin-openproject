@@ -137,6 +137,11 @@ export function FilterBar(props: {
         isSelected={state.overdue}
         onChange={overdue => onChange({ overdue })}
       />
+      <Switch
+        label="Include subprojects"
+        isSelected={state.includeSubprojects}
+        onChange={includeSubprojects => onChange({ includeSubprojects })}
+      />
     </Flex>
   );
 }
