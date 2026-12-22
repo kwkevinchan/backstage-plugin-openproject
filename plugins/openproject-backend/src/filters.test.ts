@@ -121,10 +121,19 @@ describe('buildFilters', () => {
     expect(build({}, saved('99'))).toBeUndefined();
   });
 
-  it('refuses what it cannot combine', () => {
-    expect(() =>
-      build({ version: [17] }, [{ field: 'version', operator: 'ow' }]),
-    ).toThrow("filters version with 'ow'");
+  it.each(['ow', 'o', 'c'])(
+    'refuses to combine a saved version filter %s with a version',
+    operator => {
+      const saved = [{ field: 'version', operator, values: [] }];
+
+      expect(() => build({ version: [17] }, saved)).toThrow(
+        `filters version with '${operator}'`,
+      );
+      expect(build({}, saved)).toEqual([...saved, projects]);
+    },
+  );
+
+  it('refuses to combine a saved due date with overdue', () => {
     expect(() =>
       build({ overdue: true }, [{ field: 'dueDate', operator: 't' }]),
     ).toThrow('filters by due date itself');

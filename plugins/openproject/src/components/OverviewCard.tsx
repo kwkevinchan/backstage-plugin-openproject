@@ -53,9 +53,16 @@ function CountLink(props: {
   );
 }
 
-function Counts({ summary }: { summary: WorkPackageSummary }) {
+function Counts(props: { summary: WorkPackageSummary; queryId?: number }) {
+  const { summary, queryId } = props;
   if (summary.total === 0) {
-    return <Text>This project has no work packages yet.</Text>;
+    return (
+      <Text>
+        {queryId === undefined
+          ? 'This project has no work packages yet.'
+          : `The OpenProject query #${queryId} finds no work packages.`}
+      </Text>
+    );
   }
   const open = summary.statuses.filter(({ isClosed }) => !isClosed);
   const closed = summary.statuses
@@ -93,7 +100,7 @@ function Counts({ summary }: { summary: WorkPackageSummary }) {
 
 /** The number of work packages of the entity by status. */
 export function OverviewCard() {
-  const { entity } = useEntityOpenProject();
+  const { entity, link } = useEntityOpenProject();
   const api = useApi(openProjectApiRef);
   const { value, loading, error } = useAsync(
     () => api.getSummary(entity),
@@ -126,7 +133,7 @@ export function OverviewCard() {
             description={error.message}
           />
         )}
-        {value && <Counts summary={value} />}
+        {value && <Counts summary={value} queryId={link?.queryId} />}
       </CardBody>
     </Card>
   );

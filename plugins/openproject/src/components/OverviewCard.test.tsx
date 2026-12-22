@@ -48,19 +48,32 @@ describe('OverviewCard', () => {
     expect(screen.queryByText('Overdue')).not.toBeInTheDocument();
   });
 
+  const empty = { ...summary, statuses: [], overdue: 0, total: 0 };
+
   it('says that a project is empty', async () => {
     const api = createApi();
-    api.getSummary.mockResolvedValue({
-      ...summary,
-      statuses: [],
-      overdue: 0,
-      total: 0,
-    });
+    api.getSummary.mockResolvedValue(empty);
 
     await renderOnEntity(OverviewCard, api);
 
     expect(
       screen.getByText('This project has no work packages yet.'),
+    ).toBeVisible();
+  });
+
+  it('does not call the project empty when a saved query finds nothing', async () => {
+    const api = createApi();
+    api.getSummary.mockResolvedValue(empty);
+
+    await renderOnEntity(OverviewCard, api, {
+      annotations: {
+        'openproject.org/project': 'payment-api',
+        'openproject.org/query-id': '128',
+      },
+    });
+
+    expect(
+      screen.getByText('The OpenProject query #128 finds no work packages.'),
     ).toBeVisible();
   });
 

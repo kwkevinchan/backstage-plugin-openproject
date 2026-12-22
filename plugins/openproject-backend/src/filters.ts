@@ -70,6 +70,11 @@ function restrictIds(
   const inValues = (id: number) => values.includes(String(id));
   const isClosed = (id: number) =>
     statuses.some(status => status.id === id && status.isClosed);
+  // Versions have these operators too, but there they mean open versions.
+  if (field === 'status' && operator === 'o') {
+    return ids.filter(id => !isClosed(id));
+  }
+  if (field === 'status' && operator === 'c') return ids.filter(isClosed);
   switch (operator) {
     case '=':
       return ids.filter(inValues);
@@ -79,10 +84,6 @@ function restrictIds(
       return ids;
     case '!*':
       return [];
-    case 'o':
-      return ids.filter(id => !isClosed(id));
-    case 'c':
-      return ids.filter(isClosed);
     default:
       throw new InputError(
         `The saved query filters ${field} with '${operator}', which cannot be combined with another ${field} filter`,

@@ -152,6 +152,24 @@ describe('WorkPackagesContent', () => {
     expect(api.listWorkPackages.mock.calls).toHaveLength(calls + 1);
   });
 
+  it('keeps a space at the end while the user goes on typing', async () => {
+    const api = createApi();
+    await renderOnEntity(WorkPackagesContent, api);
+    await row(/Add the refund endpoint/);
+    const search = screen.getByRole('searchbox');
+
+    await userEvent.type(search, 'card ');
+    await waitFor(() =>
+      expect(screen.getByTestId('address')).toHaveTextContent('/?q=card'),
+    );
+    await userEvent.type(search, 'errors');
+
+    expect(search).toHaveValue('card errors');
+    await waitFor(() =>
+      expect(lastQuery(api)).toBe('q=card+errors&offset=1&pageSize=20'),
+    );
+  });
+
   it('goes to the next page', async () => {
     const api = createApi();
     api.listWorkPackages.mockResolvedValue(

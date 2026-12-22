@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import useDebounce from 'react-use/esm/useDebounce';
 import { Flex, SearchField, Select, Switch } from '@backstage/ui';
 import type { FilterOptions } from '@kwkevinchan/backstage-plugin-openproject-common';
@@ -71,10 +71,20 @@ export function FilterBar(props: {
 
   // Typing changes the address, and with it the request, only after a pause.
   const [text, setText] = useState(state.q);
-  useEffect(() => setText(state.q), [state.q]);
+  const written = useRef(state.q);
+  useEffect(() => {
+    // The field follows the address only when someone else changed it. What
+    // was written from here lacks the space the user may have typed last.
+    if (state.q === written.current) return;
+    written.current = state.q;
+    setText(state.q);
+  }, [state.q]);
   useDebounce(
     () => {
-      if (text.trim() !== state.q) onChange({ q: text.trim() });
+      const q = text.trim();
+      if (q === state.q) return;
+      written.current = q;
+      onChange({ q });
     },
     300,
     [text],
