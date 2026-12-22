@@ -31,6 +31,21 @@ export class OpenProjectUnavailableError extends CustomErrorBase {
 }
 
 /**
+ * A change was sent, but OpenProject did not say what became of it. The page
+ * knows this error by its name.
+ */
+export class OpenProjectUnconfirmedError extends CustomErrorBase {
+  name = 'OpenProjectUnconfirmedError' as const;
+  readonly statusCode = 502;
+
+  constructor() {
+    super(
+      'OpenProject did not confirm the change, so it may have been made. Check the work packages before you send it again.',
+    );
+  }
+}
+
+/**
  * Turns an error of the OpenProject client into the error for the caller.
  * 401 and 403 are a problem of the bot account and not of the user, so they
  * do not reach the browser as they are.
@@ -40,7 +55,12 @@ export class OpenProjectUnavailableError extends CustomErrorBase {
  */
 export function toUpstreamError(
   error: unknown,
-  options: { notFound: string; logger: LoggerService },
+  options: {
+    notFound: string;
+    /** For an error that the caller can do nothing about. */
+    unusable?: string;
+    logger: LoggerService;
+  },
 ): Error {
   // From a request within this one, and logged there.
   if (error instanceof OpenProjectUnavailableError) return error;
@@ -58,7 +78,24 @@ export function toUpstreamError(
   const message =
     status === 401 || status === 403
       ? 'OpenProject refused the account of Backstage'
-      : 'OpenProject could not be read';
+      : options.unusable ?? 'OpenProject could not be read';
   options.logger.error(message, toError(error));
   return new OpenProjectUnavailableError(message);
+}
+
+/**
+ * The same for the request that makes a change. Only an answer that refuses
+ * it tells that nothing changed; without one, or with a failure of the server
+ * or of a proxy, nobody knows.
+ */
+export function toWriteError(error: unknown, logger: LoggerService): Error {
+  if (error instanceof OpenProjectApiError && error.statusCode < 500) {
+    return toUpstreamError(error, {
+      notFound: 'Not found in OpenProject',
+      unusable: 'OpenProject refused the change',
+      logger,
+    });
+  }
+  logger.error('OpenProject did not confirm a change', toError(error));
+  return new OpenProjectUnconfirmedError();
 }

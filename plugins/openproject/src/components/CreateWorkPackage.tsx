@@ -36,6 +36,7 @@ import {
 import type { CreateWorkPackageResult } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { RiAddLine } from '@remixicon/react';
 import { openProjectApiRef } from '../api';
+import { describeWriteError, isUnconfirmed } from './writeError';
 
 const DEFAULT_TYPE = 'Task';
 
@@ -44,10 +45,12 @@ interface CreateProps {
   /** Identifiers of the projects that the entity names itself. */
   ownProjects: string[];
   onCreated: (result: CreateWorkPackageResult) => void;
+  /** Nobody knows whether it was created. */
+  onUnconfirmed: () => void;
 }
 
 function CreateForm(props: CreateProps) {
-  const { entity, ownProjects, onCreated } = props;
+  const { entity, ownProjects, onCreated, onUnconfirmed } = props;
   const api = useApi(openProjectApiRef);
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
@@ -83,17 +86,32 @@ function CreateForm(props: CreateProps) {
     ) ?? typeNames[0];
 
   const [creation, create] = useAsyncFn(async () => {
-    onCreated(
-      await api.createWorkPackage(entity, {
-        project,
-        subject: subject.trim(),
-        description: description.trim() || undefined,
-        type,
-        dueDate,
-      }),
-    );
-  }, [api, entity, project, subject, description, type, dueDate, onCreated]);
-  const error = creation.error ?? projects.error ?? types.error;
+    try {
+      onCreated(
+        await api.createWorkPackage(entity, {
+          project,
+          subject: subject.trim(),
+          description: description.trim() || undefined,
+          type,
+          dueDate,
+        }),
+      );
+    } catch (error) {
+      if (isUnconfirmed(error)) onUnconfirmed();
+      throw error;
+    }
+  }, [
+    api,
+    entity,
+    project,
+    subject,
+    description,
+    type,
+    dueDate,
+    onCreated,
+    onUnconfirmed,
+  ]);
+  const readError = projects.error ?? types.error;
   const isComplete = Boolean(subject.trim() && project && type);
 
   return (
@@ -105,16 +123,24 @@ function CreateForm(props: CreateProps) {
     >
       <DialogBody>
         <Flex direction="column" gap="4">
-          {error && (
+          {creation.error && (
+            <Alert
+              status={isUnconfirmed(creation.error) ? 'warning' : 'danger'}
+              icon
+              title={
+                isUnconfirmed(creation.error)
+                  ? 'The work package may have been created'
+                  : 'The work package was not created'
+              }
+              description={describeWriteError(creation.error)}
+            />
+          )}
+          {readError && (
             <Alert
               status="danger"
               icon
-              title={
-                creation.error
-                  ? 'The work package was not created'
-                  : 'The projects could not be read'
-              }
-              description={error.message}
+              title="The projects could not be read"
+              description={readError.message}
             />
           )}
           <TextField

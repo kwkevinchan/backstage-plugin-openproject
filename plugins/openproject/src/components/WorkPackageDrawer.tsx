@@ -258,7 +258,7 @@ export function WorkPackageDrawer(props: {
             <Section title="Activity">
               <Flex direction="column" gap="4">
                 {canWrite && (
-                  <CommentForm entity={entity} id={id} onAdded={reload} />
+                  <CommentForm entity={entity} id={id} onChange={reload} />
                 )}
                 <ActivityList
                   entity={entity}

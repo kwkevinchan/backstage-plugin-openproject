@@ -44,6 +44,8 @@ export class FakeOpenProject {
   readonly requests: FakeRequest[] = [];
   /** Answers every request with this status when it is set. */
   failWith?: number;
+  /** Requests that get no answer: the connection closes, or it stays silent. */
+  noAnswer?: (request: FakeRequest) => 'close' | 'silence' | undefined;
   private server!: Server;
 
   constructor(
@@ -59,6 +61,9 @@ export class FakeOpenProject {
         ...(req.method !== 'GET' && { body: await json(req) }),
       };
       this.requests.push(request);
+      const missing = this.noAnswer?.(request);
+      if (missing === 'close') req.socket.destroy();
+      if (missing) return;
       const found = this.failWith ? undefined : this.answer(request);
       const isError = found instanceof FakeError;
       res.statusCode = this.failWith ?? (found ? 200 : 404);

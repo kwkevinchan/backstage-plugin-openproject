@@ -20,21 +20,28 @@ import type { Entity } from '@backstage/catalog-model';
 import { useApi } from '@backstage/core-plugin-api';
 import { Button, Flex, Text, TextAreaField } from '@backstage/ui';
 import { openProjectApiRef } from '../api';
+import { describeWriteError, isUnconfirmed } from './writeError';
 
 /** Adds a comment to a work package. */
 export function CommentForm(props: {
   entity: Entity;
   id: number;
-  onAdded: () => void;
+  /** A comment was added, or may have been. */
+  onChange: () => void;
 }) {
-  const { entity, id, onAdded } = props;
+  const { entity, id, onChange } = props;
   const api = useApi(openProjectApiRef);
   const [text, setText] = useState('');
   const [{ loading, error }, add] = useAsyncFn(async () => {
-    await api.addComment(entity, id, text.trim());
+    try {
+      await api.addComment(entity, id, text.trim());
+    } catch (failure) {
+      if (isUnconfirmed(failure)) onChange();
+      throw failure;
+    }
     setText('');
-    onAdded();
-  }, [api, entity, id, text, onAdded]);
+    onChange();
+  }, [api, entity, id, text, onChange]);
 
   return (
     <Flex direction="column" gap="2" align="start">
@@ -47,7 +54,7 @@ export function CommentForm(props: {
       />
       {error && (
         <Text variant="body-small" color="danger" role="alert">
-          {error.message}
+          {describeWriteError(error)}
         </Text>
       )}
       <Button

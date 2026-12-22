@@ -73,6 +73,7 @@ export function WorkPackagesContent() {
                 setCreated(result);
                 reload();
               }}
+              onUnconfirmed={reload}
             />
           )}
         </Flex>

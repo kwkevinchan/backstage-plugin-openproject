@@ -45,6 +45,18 @@ async function choose(field: HTMLElement, option: string) {
   await userEvent.click(await screen.findByRole('option', { name: option }));
 }
 
+const failure = (statusCode: number, name: string, message: string) =>
+  Object.assign(new Error(message), {
+    name: 'ResponseError',
+    statusCode,
+    cause: { name, message },
+  });
+const unconfirmed = failure(
+  502,
+  'OpenProjectUnconfirmedError',
+  'OpenProject did not confirm the change',
+);
+
 describe('when writing is off', () => {
   it('has nothing to change a work package with', async () => {
     await render(createApi(), { write: false, address: '/?wp=92' });
@@ -133,7 +145,7 @@ describe('creating a work package', () => {
   it('keeps what was typed when OpenProject refuses it', async () => {
     const api = createApi();
     api.createWorkPackage.mockRejectedValue(
-      new Error('Due date must be after the start date'),
+      failure(400, 'InputError', 'Due date must be after the start date'),
     );
     await render(api);
     const dialog = await openDialog();
@@ -145,7 +157,35 @@ describe('creating a work package', () => {
     expect(
       await dialog.findByText('Due date must be after the start date'),
     ).toBeVisible();
+    expect(dialog.getByText('The work package was not created')).toBeVisible();
     expect(dialog.getByLabelText(/Subject/)).toHaveValue('Pay later');
+    expect(api.listWorkPackages).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [unconfirmed, /did not confirm the change/],
+    // From a proxy, or because the connection was lost.
+    [failure(504, 'Error', '<html>'), /Check the work packages before/],
+    [new TypeError('Failed to fetch'), /Check the work packages before/],
+  ])('says that it may be there after %s', async (error, text) => {
+    const api = createApi();
+    api.createWorkPackage.mockRejectedValue(error);
+    await render(api);
+    const dialog = await openDialog();
+    await userEvent.type(dialog.getByLabelText(/Subject/), 'Pay later');
+    const submit = dialog.getByRole('button', { name: 'Create' });
+    await waitFor(() => expect(submit).toBeEnabled());
+    await userEvent.click(submit);
+
+    expect(
+      await dialog.findByText('The work package may have been created'),
+    ).toBeVisible();
+    expect(dialog.getByText(text)).toBeVisible();
+    expect(
+      dialog.queryByText('The work package was not created'),
+    ).not.toBeInTheDocument();
+    // The list behind the dialog is read again.
+    expect(api.listWorkPackages).toHaveBeenCalledTimes(2);
   });
 
   it('says when nobody became accountable', async () => {
@@ -200,7 +240,9 @@ describe('changing a work package', () => {
 
   it('shows why the status did not change', async () => {
     const api = editable();
-    api.updateStatus.mockRejectedValue(new Error('It was changed meanwhile'));
+    api.updateStatus.mockRejectedValue(
+      failure(409, 'ConflictError', 'It was changed meanwhile'),
+    );
     await render(api, { address: '/?wp=92' });
     const drawer = await findDrawer();
     const field = await drawer.findByRole('button', { name: /Status/ });
@@ -244,7 +286,9 @@ describe('changing a work package', () => {
 
   it('keeps a comment that could not be added', async () => {
     const api = editable();
-    api.addComment.mockRejectedValue(new Error('No permission'));
+    api.addComment.mockRejectedValue(
+      failure(502, 'OpenProjectUnavailableError', 'No permission'),
+    );
     await render(api, { address: '/?wp=92' });
     const drawer = await findDrawer();
     const field = await drawer.findByLabelText(/New comment/);
@@ -254,5 +298,29 @@ describe('changing a work package', () => {
 
     expect(await drawer.findByRole('alert')).toHaveTextContent('No permission');
     expect(field).toHaveValue('Hello');
+  });
+
+  it('reads everything again when a change may have been made', async () => {
+    const api = editable();
+    api.addComment.mockRejectedValue(unconfirmed);
+    api.updateStatus.mockRejectedValue(unconfirmed);
+    await render(api, { address: '/?wp=92' });
+    const drawer = await findDrawer();
+
+    const field = await drawer.findByLabelText(/New comment/);
+    await userEvent.type(field, 'Hello');
+    await userEvent.click(drawer.getByRole('button', { name: 'Add comment' }));
+    expect(await drawer.findByRole('alert')).toHaveTextContent(
+      'did not confirm the change',
+    );
+    expect(field).toHaveValue('Hello');
+    expect(api.getWorkPackage).toHaveBeenCalledTimes(2);
+
+    await choose(
+      await drawer.findByRole('button', { name: /Status/ }),
+      'Closed',
+    );
+    await waitFor(() => expect(drawer.getAllByRole('alert')).toHaveLength(2));
+    expect(api.getWorkPackage).toHaveBeenCalledTimes(3);
   });
 });

@@ -83,6 +83,16 @@ export const openProjectApiRef = createApiRef<OpenProjectApi>({
 const entityPath = ({ kind, namespace, name }: CompoundEntityRef): string =>
   ['entity', kind, namespace, name].map(encodeURIComponent).join('/');
 
+/** The backend says what is wrong, and the status code says little. */
+async function readError(response: Response): Promise<ResponseError> {
+  const isJson = response.headers.get('content-type')?.includes('json');
+  const error = await ResponseError.fromResponse(
+    response as Parameters<typeof ResponseError.fromResponse>[0],
+  );
+  if (isJson && error.cause.message) error.message = error.cause.message;
+  return error;
+}
+
 /** The {@link OpenProjectApi} on the routes of the backend plugin. */
 export class OpenProjectBackendClient implements OpenProjectApi {
   constructor(
@@ -174,7 +184,7 @@ export class OpenProjectBackendClient implements OpenProjectApi {
         }),
       },
     );
-    if (!response.ok) throw await ResponseError.fromResponse(response);
+    if (!response.ok) throw await readError(response);
     return response.json();
   }
 }

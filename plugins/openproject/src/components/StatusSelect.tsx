@@ -20,18 +20,25 @@ import { useApi } from '@backstage/core-plugin-api';
 import { Flex, Select, Text } from '@backstage/ui';
 import type { WorkPackageDetail } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { openProjectApiRef } from '../api';
+import { describeWriteError, isUnconfirmed } from './writeError';
 
 /** The status of a work package, with those the workflow allows next. */
 export function StatusSelect(props: {
   entity: Entity;
   item: WorkPackageDetail;
+  /** The status was changed, or may have been. */
   onChange: () => void;
 }) {
   const { entity, item, onChange } = props;
   const api = useApi(openProjectApiRef);
   const [{ loading, error }, update] = useAsyncFn(
     async (status: string) => {
-      await api.updateStatus(entity, item.id, status);
+      try {
+        await api.updateStatus(entity, item.id, status);
+      } catch (failure) {
+        if (isUnconfirmed(failure)) onChange();
+        throw failure;
+      }
       onChange();
     },
     [api, entity, item.id, onChange],
@@ -51,7 +58,7 @@ export function StatusSelect(props: {
       />
       {error && (
         <Text variant="body-small" color="danger" role="alert">
-          {error.message}
+          {describeWriteError(error)}
         </Text>
       )}
     </Flex>

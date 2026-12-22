@@ -29,7 +29,11 @@ import {
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 import type { Author } from './author';
 import { workPackageUrl } from './dto';
-import { toUpstreamError } from './errors';
+import {
+  OpenProjectUnconfirmedError,
+  toUpstreamError,
+  toWriteError,
+} from './errors';
 import type { OpenProjectSource } from './OpenProjectSource';
 import type { EntityScope } from './scope';
 import type { WorkPackageDetailReader } from './WorkPackageDetailReader';
@@ -62,12 +66,10 @@ export class WorkPackageWriter {
     request: CreateWorkPackageRequest,
   ): Promise<CreateWorkPackageResult> {
     const project = await this.projectFor(scope, request.project);
-    const [typeId, responsibleId] = await this.explain(() =>
-      Promise.all([
-        this.findType(project, request.type ?? DEFAULT_TYPE),
-        this.findMember(project, author.email),
-      ]),
-    );
+    const [typeId, responsibleId] = await Promise.all([
+      this.findType(project, request.type ?? DEFAULT_TYPE),
+      this.findMember(project, author.email),
+    ]);
     const input: OpenProjectWorkPackageInput = {
       subject: request.subject,
       description: [
@@ -81,10 +83,11 @@ export class WorkPackageWriter {
       responsibleId,
     };
 
-    const { created, responsibleSet } = await this.explain(() =>
-      this.createWithResponsible(project.id, input, request.notify ?? true),
+    const { created, responsibleSet } = await this.write(
+      () =>
+        this.createWithResponsible(project.id, input, request.notify ?? true),
+      () => this.source.markProjectChanged(project.id),
     );
-    await this.source.markProjectChanged(project.id);
     return {
       id: created.id,
       url: workPackageUrl(this.source.instance.baseUrl, created.id),
@@ -101,10 +104,11 @@ export class WorkPackageWriter {
       this.narrow(scope, request.project),
       id,
     );
-    const activity = await this.explain(() =>
-      this.source.client.addComment(id, request.comment, { notify: true }),
+    const activity = await this.write(
+      () =>
+        this.source.client.addComment(id, request.comment, { notify: true }),
+      () => this.source.markWorkPackageChanged(id, project.id),
     );
-    await this.source.markWorkPackageChanged(id, project.id);
     return {
       activityId: activity.id,
       url: `${workPackageUrl(
@@ -124,26 +128,29 @@ export class WorkPackageWriter {
       id,
     );
     const { client } = this.source;
-    const updated = await this.explain(async () => {
-      // Not from the cache: the version has to be the current one.
-      const { lockVersion } = await client.getWorkPackage(id);
-      const allowed = await client.listAllowedStatuses(id, lockVersion);
-      const status = findByName(allowed, request.status);
-      if (!status) {
-        throw new InputError(
-          `Work package #${id} cannot get the status '${
-            request.status
-          }'. Possible now: ${namesOf(allowed) || 'none'}`,
-        );
-      }
-      return client.updateWorkPackage(
-        id,
-        lockVersion,
-        { statusId: status.id },
-        { notify: true },
+    // Not from the cache: the version has to be the current one.
+    const { lockVersion } = await this.read(() => client.getWorkPackage(id));
+    const allowed = await this.read(() =>
+      client.listAllowedStatuses(id, lockVersion),
+    );
+    const status = findByName(allowed, request.status);
+    if (!status) {
+      throw new InputError(
+        `Work package #${id} cannot get the status '${
+          request.status
+        }'. Possible now: ${namesOf(allowed) || 'none'}`,
       );
-    });
-    await this.source.markWorkPackageChanged(id, project.id);
+    }
+    const updated = await this.write(
+      () =>
+        client.updateWorkPackage(
+          id,
+          lockVersion,
+          { statusId: status.id },
+          { notify: true },
+        ),
+      () => this.source.markWorkPackageChanged(id, project.id),
+    );
     return { id, status: halLink(updated, 'status')?.title ?? request.status };
   }
 
@@ -176,7 +183,9 @@ export class WorkPackageWriter {
 
   /** OpenProject takes an unknown type without an error. */
   private async findType(project: ProjectDto, name: string): Promise<number> {
-    const types = await this.source.client.listTypes(project.id);
+    const types = await this.read(() =>
+      this.source.client.listTypes(project.id),
+    );
     const type = findByName(types, name);
     if (!type) {
       throw new InputError(
@@ -195,9 +204,8 @@ export class WorkPackageWriter {
   ): Promise<number | undefined> {
     if (!email) return undefined;
     const wanted = email.toLocaleLowerCase('en-US');
-    const members = await this.source.client.findProjectMembers(
-      project.id,
-      email,
+    const members = await this.read(() =>
+      this.source.client.findProjectMembers(project.id, email),
     );
     const matches = members.filter(
       member =>
@@ -237,16 +245,33 @@ export class WorkPackageWriter {
     }
   }
 
-  /** Turns an error of OpenProject into one for the caller. */
-  private async explain<T>(write: () => Promise<T>): Promise<T> {
+  /** Reads what a change needs to know first. */
+  private async read<T>(load: () => Promise<T>): Promise<T> {
     try {
-      return await write();
+      return await load();
     } catch (error) {
-      if (!(error instanceof OpenProjectApiError)) throw error;
       throw toUpstreamError(error, {
         notFound: 'Not found in OpenProject',
         logger: this.source.logger,
       });
     }
+  }
+
+  /** Sends a change, and makes the answers in the cache out of date. */
+  private async write<T>(
+    send: () => Promise<T>,
+    markChanged: () => Promise<void>,
+  ): Promise<T> {
+    let result: T;
+    try {
+      result = await send();
+    } catch (error) {
+      const known = toWriteError(error, this.source.logger);
+      // Whoever looks whether it was made needs the current answer.
+      if (known instanceof OpenProjectUnconfirmedError) await markChanged();
+      throw known;
+    }
+    await markChanged();
+    return result;
   }
 }

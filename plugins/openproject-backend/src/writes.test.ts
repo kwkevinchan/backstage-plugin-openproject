@@ -248,6 +248,7 @@ describe('writes', () => {
   beforeEach(async () => {
     fake.requests.length = 0;
     override = () => undefined;
+    fake.noAnswer = undefined;
     await start({ enabled: true, allowedPlugins: ['temporal'] });
   });
 
@@ -566,6 +567,102 @@ describe('writes', () => {
     await send('patch', 'api/work-packages/92/status', { status: 'New' });
 
     expect(await readAgain()).toEqual(paths);
+  });
+
+  describe('without an answer', () => {
+    const changes: [string, 'post' | 'patch', string, object][] = [
+      ['a new work package', 'post', 'api/work-packages', { subject: 'x' }],
+      ['a comment', 'post', 'api/work-packages/92/comments', { comment: 'x' }],
+      [
+        'a new status',
+        'patch',
+        'api/work-packages/92/status',
+        { status: 'In progress' },
+      ],
+    ];
+    const isChange = ({ method, url }: FakeRequest) =>
+      method !== 'GET' && !url.pathname.endsWith('/form');
+    const listAll = () =>
+      request(server)
+        .get('/api/openproject/entity/component/default/api/work-packages')
+        .set('authorization', mockCredentials.user.header());
+
+    afterEach(() => jest.restoreAllMocks());
+
+    describe.each(['close', 'silence', 'proxy'] as const)('(%s)', kind => {
+      it.each(changes)(
+        'says that %s may be there, and shows no address',
+        async (_name, method, path, body) => {
+          const timeout = AbortSignal.timeout.bind(AbortSignal);
+          jest
+            .spyOn(AbortSignal, 'timeout')
+            .mockImplementation(ms => timeout(ms === 30_000 ? 500 : ms));
+          await listAll();
+          if (kind === 'proxy') {
+            override = sent =>
+              isChange(sent) ? new FakeError(504, {}) : undefined;
+          } else {
+            fake.noAnswer = sent => (isChange(sent) ? kind : undefined);
+          }
+
+          const response = await send(method, path, body);
+
+          expect(response.status).toBe(502);
+          expect(response.body.error).toEqual({
+            name: 'OpenProjectUnconfirmedError',
+            statusCode: 502,
+            message: expect.stringContaining('it may have been made'),
+          });
+          expect(response.text).not.toContain('127.0.0.1');
+          expect(written()).toHaveLength(1);
+
+          // The list to look at does not come from the cache.
+          fake.requests.length = 0;
+          await listAll();
+          expect(fake.requests).not.toEqual([]);
+        },
+      );
+    });
+
+    it('tells an agent the same', async () => {
+      fake.noAnswer = sent => (isChange(sent) ? 'close' : undefined);
+
+      await expect(
+        invoke('create-work-package', {
+          entityRef: 'component:default/api',
+          subject: 'x',
+        }),
+      ).rejects.toThrow('Check the work packages before you send it again');
+    });
+
+    it('sends nothing when it cannot read what it needs first', async () => {
+      fake.noAnswer = ({ url }) =>
+        url.pathname.endsWith('/types') ? 'close' : undefined;
+
+      const { status, body, text } = await send('post', 'api/work-packages', {
+        subject: 'x',
+      });
+
+      expect(status).toBe(502);
+      expect(body.error).toEqual({
+        name: 'OpenProjectUnavailableError',
+        statusCode: 502,
+        message: 'OpenProject could not be read',
+      });
+      expect(text).not.toContain('127.0.0.1');
+      expect(written()).toEqual([]);
+    });
+
+    it('says that a refusal without a reason is one', async () => {
+      override = sent => (isChange(sent) ? new FakeError(400, {}) : undefined);
+
+      const { status, body } = await send('post', 'api/work-packages', {
+        subject: 'x',
+      });
+
+      expect(status).toBe(502);
+      expect(body.error.message).toBe('OpenProject refused the change');
+    });
   });
 
   describe('who may write', () => {
