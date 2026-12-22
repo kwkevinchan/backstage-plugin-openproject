@@ -6,6 +6,8 @@ metadata:
 spec:
   profile:
     displayName: Guest
+    # A member of the example projects in OpenProject.
+    email: dana@example.com
   memberOf: [guests]
 ---
 apiVersion: backstage.io/v1alpha1

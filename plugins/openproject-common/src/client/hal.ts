@@ -90,6 +90,8 @@ export interface HalProject extends HalResource {
  */
 export interface HalWorkPackage extends HalResource {
   id: number;
+  /** Goes up with each change. */
+  lockVersion: number;
   subject: string;
   description?: HalFormattable;
   startDate?: string | null;
@@ -159,6 +161,8 @@ export interface HalPrincipal extends HalResource {
   _type: 'User' | 'Group' | 'PlaceholderUser';
   id: number;
   name: string;
+  /** Only when the token may see it. */
+  email?: string | null;
 }
 
 /**

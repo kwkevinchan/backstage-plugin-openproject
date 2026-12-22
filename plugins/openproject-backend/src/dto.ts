@@ -38,6 +38,9 @@ export const workPackagesUrl = (
 ): string =>
   `${projects.length === 1 ? projects[0].url : baseUrl}/work_packages`;
 
+export const workPackageUrl = (baseUrl: string, id: number): string =>
+  `${baseUrl}/work_packages/${id}`;
+
 export const toProjectDto = (
   baseUrl: string,
   { id, identifier, name }: HalProject,
@@ -129,6 +132,6 @@ export function toWorkPackageDto(
     percentageDone: workPackage.percentageDone ?? undefined,
     spentTime: workPackage.spentTime ?? undefined,
     updatedAt: workPackage.updatedAt,
-    url: `${baseUrl}/work_packages/${id}`,
+    url: workPackageUrl(baseUrl, id),
   };
 }

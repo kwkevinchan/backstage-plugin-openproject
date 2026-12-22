@@ -120,4 +120,69 @@ describe('OpenProjectClient', () => {
       statusCode: status,
     });
   });
+
+  it('creates and changes a work package', async () => {
+    const { client, fetchMock } = setup(Response.json({ id: 1 }));
+    await client.createWorkPackage(
+      37,
+      { subject: 'Pay later', description: '*Now*', typeId: 7 },
+      { notify: false },
+    );
+
+    const [address, { method, headers, body }] = fetchMock.mock.calls[0];
+    expect(`${method} ${address}`).toBe(
+      'POST https://openproject.example.com/api/v3/workspaces/37/work_packages?notify=false',
+    );
+    expect(headers).toMatchObject({ 'content-type': 'application/json' });
+    expect(JSON.parse(String(body))).toEqual({
+      subject: 'Pay later',
+      description: { raw: '*Now*' },
+      _links: { type: { href: '/api/v3/types/7' } },
+    });
+
+    const second = setup(Response.json({ id: 1 }));
+    await second.client.updateWorkPackage(
+      1,
+      5,
+      { statusId: 12 },
+      { notify: true },
+    );
+    expect(second.fetchMock.mock.calls[0][1].method).toBe('PATCH');
+    expect(JSON.parse(String(second.fetchMock.mock.calls[0][1].body))).toEqual({
+      lockVersion: 5,
+      _links: { status: { href: '/api/v3/statuses/12' } },
+    });
+  });
+
+  it('collects the reasons when several fields are wrong', async () => {
+    const wrong = (attribute: string, message: string) => ({
+      _type: 'Error',
+      message,
+      _embedded: { details: { attribute } },
+    });
+    const { client } = setup(
+      Response.json(
+        {
+          _type: 'Error',
+          errorIdentifier: 'urn:openproject-org:api:v3:errors:MultipleErrors',
+          message: 'Multiple field constraints have been violated.',
+          _embedded: {
+            errors: [
+              wrong('subject', "Subject can't be blank."),
+              wrong('dueDate', 'Due date is not a valid date.'),
+            ],
+          },
+        },
+        { status: 422 },
+      ),
+    );
+
+    await expect(
+      client.createWorkPackage(37, { subject: '' }, { notify: true }),
+    ).rejects.toMatchObject({
+      statusCode: 422,
+      reason: "Subject can't be blank. Due date is not a valid date.",
+      attributes: ['subject', 'dueDate'],
+    });
+  });
 });

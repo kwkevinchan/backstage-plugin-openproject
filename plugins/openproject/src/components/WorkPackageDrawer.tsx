@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { Fragment, isValidElement, type ReactNode } from 'react';
+import { Fragment, isValidElement, type ReactNode, useState } from 'react';
 import useAsync from 'react-use/esm/useAsync';
 import type { Entity } from '@backstage/catalog-model';
 import { useApi } from '@backstage/core-plugin-api';
@@ -27,10 +27,14 @@ import type {
 import { RiCloseLine } from '@remixicon/react';
 import { openProjectApiRef } from '../api';
 import { ActivityList } from './ActivityList';
+import { CommentForm } from './CommentForm';
 import styles from './drawer.module.css';
 import { formatDuration } from './format';
 import { HtmlContent } from './HtmlContent';
 import { StatusLabel } from './StatusLabel';
+import { StatusSelect } from './StatusSelect';
+import { useLastValue } from './useLastValue';
+import { useWriteEnabled } from './useWriteEnabled';
 
 /** How OpenProject calls the types of relations on its pages. */
 const RELATION_LABELS: Record<string, string> = {
@@ -58,13 +62,11 @@ function Section(props: { title: string; children: ReactNode }) {
   );
 }
 
-function Fields({ item }: { item: WorkPackageDetail }) {
+function Fields(props: { item: WorkPackageDetail; status: ReactNode }) {
+  const { item, status } = props;
   const fields: [string, ReactNode][] = [
     ['Type', item.type],
-    [
-      'Status',
-      <StatusLabel name={item.status.name} color={item.status.color} />,
-    ],
+    ['Status', status],
     ['Assignee', item.assignee?.name],
     ['Accountable', item.accountable?.name],
     ['Version', item.version],
@@ -143,7 +145,8 @@ function Relations(props: { item: WorkPackageDetail; baseUrl: string }) {
   );
 }
 
-function Detail({ item }: { item: WorkPackageDetail }) {
+function Detail(props: { item: WorkPackageDetail; status: ReactNode }) {
+  const { item, status } = props;
   const baseUrl = item.url.slice(0, -String(item.id).length);
   return (
     <>
@@ -153,7 +156,7 @@ function Detail({ item }: { item: WorkPackageDetail }) {
       <Link href={item.url} target="_blank" variant="body-small">
         Open in OpenProject
       </Link>
-      <Fields item={item} />
+      <Fields item={item} status={status} />
       <Section title="Description">
         {item.descriptionHtml ? (
           <HtmlContent html={item.descriptionHtml} />
@@ -186,13 +189,23 @@ export function WorkPackageDrawer(props: {
   entity: Entity;
   id: number;
   onClose: () => void;
+  /** The work package was changed here. */
+  onChange: () => void;
 }) {
-  const { entity, id, onClose } = props;
+  const { entity, id, onClose, onChange } = props;
+  const [revision, setRevision] = useState(0);
+  const reload = () => {
+    setRevision(value => value + 1);
+    onChange();
+  };
   const api = useApi(openProjectApiRef);
-  const { value, loading, error } = useAsync(
+  const canWrite = useWriteEnabled();
+  const detail = useAsync(
     () => api.getWorkPackage(entity, id),
-    [api, entity, id],
+    [api, entity, id, revision],
   );
+  const { error } = detail;
+  const value = useLastValue(detail.value);
 
   return (
     <aside
@@ -212,7 +225,7 @@ export function WorkPackageDrawer(props: {
             onPress={onClose}
           />
         </Flex>
-        {loading && <Skeleton width="100%" height={240} />}
+        {detail.loading && !value && <Skeleton width="100%" height={240} />}
         {error &&
           (isNotFound(error) ? (
             <Alert
@@ -231,9 +244,31 @@ export function WorkPackageDrawer(props: {
           ))}
         {value && (
           <>
-            <Detail item={value} />
+            <Detail
+              item={value}
+              status={
+                value.allowedStatuses?.length ? (
+                  <StatusSelect
+                    entity={entity}
+                    item={value}
+                    onChange={reload}
+                  />
+                ) : (
+                  <StatusLabel {...value.status} />
+                )
+              }
+            />
             <Section title="Activity">
-              <ActivityList entity={entity} item={value} />
+              <Flex direction="column" gap="4">
+                {canWrite && (
+                  <CommentForm entity={entity} id={id} onChange={reload} />
+                )}
+                <ActivityList
+                  entity={entity}
+                  item={value}
+                  revision={revision}
+                />
+              </Flex>
             </Section>
           </>
         )}

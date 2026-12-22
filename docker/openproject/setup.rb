@@ -59,6 +59,14 @@ role.permissions = %i[
 ]
 role.save!
 
+# Not part of a project role: finds people by their email address.
+global_role = GlobalRole.find_or_initialize_by(name: "Backstage bot (global)")
+global_role.permissions = %i[view_user_email]
+global_role.save!
+unless Member.exists?(principal: bot, project_id: nil)
+  Member.create!(principal: bot, project: nil, roles: [global_role])
+end
+
 # The bot may make the same status changes as a project member.
 member = ProjectRole.find_by!(name: "Member")
 unless Workflow.exists?(role:)

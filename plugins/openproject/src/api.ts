@@ -27,15 +27,22 @@ import {
 import { ResponseError } from '@backstage/errors';
 import type {
   ActivityPage,
+  AddCommentResult,
+  CreateWorkPackageRequest,
+  CreateWorkPackageResult,
   FilterOptions,
+  UpdateStatusResult,
   WorkPackageDetail,
   WorkPackagePage,
   WorkPackageSummary,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 
-/** Reads OpenProject through the backend plugin. */
+/** Reads and changes OpenProject through the backend plugin. */
 export interface OpenProjectApi {
-  getSummary(entity: Entity): Promise<WorkPackageSummary>;
+  getSummary(
+    entity: Entity,
+    options?: { includeSubprojects?: boolean },
+  ): Promise<WorkPackageSummary>;
   /** `query` has the parameters of the backend route. */
   listWorkPackages(
     entity: Entity,
@@ -45,8 +52,27 @@ export interface OpenProjectApi {
   getActivities(entity: Entity, id: number): Promise<ActivityPage>;
   getFilterOptions(
     entity: Entity,
-    options: { includeSubprojects: boolean },
+    options: {
+      includeSubprojects: boolean;
+      /** Only what this project of the entity has. */
+      project?: string;
+    },
   ): Promise<FilterOptions>;
+  createWorkPackage(
+    entity: Entity,
+    request: CreateWorkPackageRequest,
+  ): Promise<CreateWorkPackageResult>;
+  addComment(
+    entity: Entity,
+    id: number,
+    comment: string,
+  ): Promise<AddCommentResult>;
+  /** `status` is the name of one of the allowed statuses. */
+  updateStatus(
+    entity: Entity,
+    id: number,
+    status: string,
+  ): Promise<UpdateStatusResult>;
 }
 
 /** Reference of the {@link OpenProjectApi}. */
@@ -57,6 +83,16 @@ export const openProjectApiRef = createApiRef<OpenProjectApi>({
 const entityPath = ({ kind, namespace, name }: CompoundEntityRef): string =>
   ['entity', kind, namespace, name].map(encodeURIComponent).join('/');
 
+/** The backend says what is wrong, and the status code says little. */
+async function readError(response: Response): Promise<ResponseError> {
+  const isJson = response.headers.get('content-type')?.includes('json');
+  const error = await ResponseError.fromResponse(
+    response as Parameters<typeof ResponseError.fromResponse>[0],
+  );
+  if (isJson && error.cause.message) error.message = error.cause.message;
+  return error;
+}
+
 /** The {@link OpenProjectApi} on the routes of the backend plugin. */
 export class OpenProjectBackendClient implements OpenProjectApi {
   constructor(
@@ -66,41 +102,89 @@ export class OpenProjectBackendClient implements OpenProjectApi {
     },
   ) {}
 
-  async getSummary(entity: Entity): Promise<WorkPackageSummary> {
-    return this.get(entity, 'summary');
+  async getSummary(
+    entity: Entity,
+    options: { includeSubprojects?: boolean } = {},
+  ): Promise<WorkPackageSummary> {
+    return this.request(
+      entity,
+      options.includeSubprojects
+        ? 'summary?includeSubprojects=true'
+        : 'summary',
+    );
   }
 
   async listWorkPackages(
     entity: Entity,
     query: URLSearchParams,
   ): Promise<WorkPackagePage> {
-    return this.get(entity, `work-packages?${query}`);
+    return this.request(entity, `work-packages?${query}`);
   }
 
   async getWorkPackage(entity: Entity, id: number): Promise<WorkPackageDetail> {
-    return this.get(entity, `work-packages/${id}`);
+    return this.request(entity, `work-packages/${id}`);
   }
 
   async getActivities(entity: Entity, id: number): Promise<ActivityPage> {
-    return this.get(entity, `work-packages/${id}/activities`);
+    return this.request(entity, `work-packages/${id}/activities`);
   }
 
   async getFilterOptions(
     entity: Entity,
-    options: { includeSubprojects: boolean },
+    options: { includeSubprojects: boolean; project?: string },
   ): Promise<FilterOptions> {
-    return this.get(
-      entity,
-      `filter-options?includeSubprojects=${options.includeSubprojects}`,
-    );
+    const query = new URLSearchParams({
+      includeSubprojects: String(options.includeSubprojects),
+      ...(options.project !== undefined && { project: options.project }),
+    });
+    return this.request(entity, `filter-options?${query}`);
   }
 
-  private async get<T>(entity: Entity, path: string): Promise<T> {
+  async createWorkPackage(
+    entity: Entity,
+    request: CreateWorkPackageRequest,
+  ): Promise<CreateWorkPackageResult> {
+    return this.request(entity, 'work-packages', 'POST', request);
+  }
+
+  async addComment(
+    entity: Entity,
+    id: number,
+    comment: string,
+  ): Promise<AddCommentResult> {
+    return this.request(entity, `work-packages/${id}/comments`, 'POST', {
+      comment,
+    });
+  }
+
+  async updateStatus(
+    entity: Entity,
+    id: number,
+    status: string,
+  ): Promise<UpdateStatusResult> {
+    return this.request(entity, `work-packages/${id}/status`, 'PATCH', {
+      status,
+    });
+  }
+
+  private async request<T>(
+    entity: Entity,
+    path: string,
+    method: 'GET' | 'POST' | 'PATCH' = 'GET',
+    body?: object,
+  ): Promise<T> {
     const baseUrl = await this.options.discoveryApi.getBaseUrl('openproject');
     const response = await this.options.fetchApi.fetch(
       `${baseUrl}/${entityPath(getCompoundEntityRef(entity))}/${path}`,
+      {
+        method,
+        ...(body && {
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+      },
     );
-    if (!response.ok) throw await ResponseError.fromResponse(response);
+    if (!response.ok) throw await readError(response);
     return response.json();
   }
 }

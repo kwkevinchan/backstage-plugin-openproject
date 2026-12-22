@@ -24,6 +24,11 @@ import {
   mockServices,
   startTestBackend,
 } from '@backstage/backend-test-utils';
+import {
+  type ActionsRegistryService,
+  actionsRegistryServiceRef,
+} from '@backstage/backend-plugin-api/alpha';
+import { actionsRegistryServiceMock } from '@backstage/backend-test-utils/alpha';
 import type { Entity } from '@backstage/catalog-model';
 import type { JsonObject } from '@backstage/types';
 import {
@@ -69,6 +74,9 @@ export const projectResource = (
 export async function startOpenProjectBackend(options: {
   instance: JsonObject;
   entities: Entity[];
+  write?: JsonObject;
+  /** Receives the actions of the plugin. */
+  actions?: ActionsRegistryService;
 }) {
   const catalog = catalogServiceMock({ entities: options.entities });
   const getEntityByRef = catalog.getEntityByRef.bind(catalog);
@@ -82,16 +90,37 @@ export async function startOpenProjectBackend(options: {
         : getEntityByRef(ref, request);
     });
 
+  const getEntities = catalog.getEntities.bind(catalog);
+  jest
+    .spyOn(catalog, 'getEntities')
+    .mockImplementation(async (query, request) => {
+      const { principal } = (request as CatalogServiceRequestOptions)
+        .credentials as BackstageCredentials<BackstageUserPrincipal>;
+      return principal.userEntityRef === outsider.principal.userEntityRef
+        ? { items: [] }
+        : getEntities(query, request);
+    });
+
   return startTestBackend({
     features: [
       openProjectPlugin,
       mockServices.rootConfig.factory({
-        data: { openproject: { instances: [options.instance] } },
+        data: {
+          openproject: {
+            instances: [options.instance],
+            ...(options.write && { write: options.write }),
+          },
+        },
       }),
       createServiceFactory({
         service: catalogServiceRef,
         deps: {},
         factory: () => catalog,
+      }),
+      createServiceFactory({
+        service: actionsRegistryServiceRef,
+        deps: {},
+        factory: () => options.actions ?? actionsRegistryServiceMock(),
       }),
     ],
   });

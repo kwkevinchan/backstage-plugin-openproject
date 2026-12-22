@@ -35,7 +35,7 @@ import {
  * docker/openproject/seed.mjs for the data:
  *
  *   yarn openproject:up
- *   OPENPROJECT_TEST_URL=http://localhost:8080 yarn test contract
+ *   OPENPROJECT_TEST_URL=http://localhost:8080 yarn test --runInBand contract
  */
 const baseUrl = process.env.OPENPROJECT_TEST_URL;
 const describeWithServer = baseUrl ? describe : describe.skip;
@@ -73,6 +73,7 @@ describeWithServer('routes with an OpenProject server', () => {
       component(name, { 'openproject.org/project': project, ...extra });
     const backend = await startOpenProjectBackend({
       instance: { baseUrl: baseUrl!, token: 'local-development-bot-token' },
+      write: { enabled: true },
       entities: [
         annotated('api', 'payment-api'),
         {
@@ -84,6 +85,15 @@ describeWithServer('routes with an OpenProject server', () => {
         projectResource('payments', 'payment-api', 'payment-web'),
         projectResource('payment-api'),
         projectResource('payment-web'),
+        {
+          apiVersion: 'backstage.io/v1alpha1',
+          kind: 'User',
+          // The user of the requests, with the address of a project member.
+          metadata: { name: 'mock', namespace: 'default' },
+          spec: {
+            profile: { displayName: 'Dana M.', email: 'dana@example.com' },
+          },
+        },
         annotated('suite', 'payment-api,payment-web'),
         annotated('query', 'payment-api', {
           'openproject.org/query-id': String(query.id),
@@ -350,5 +360,131 @@ describeWithServer('routes with an OpenProject server', () => {
         expect(await statusOf(`suite/work-packages/999999${suffix}`)).toBe(404);
       },
     );
+  });
+
+  describe('writes', () => {
+    const post = (path: string, body: object) =>
+      request(server)
+        .post(`/api/openproject/entity/component/default/${path}`)
+        .set('authorization', mockCredentials.user.header())
+        .send(body);
+    const created: number[] = [];
+
+    // The other tests count the work packages.
+    afterAll(async () => {
+      for (const id of created) {
+        await fetch(`${baseUrl}/api/v3/work_packages/${id}`, {
+          method: 'DELETE',
+          headers: {
+            authorization: `Basic ${btoa(
+              'apikey:local-development-admin-token',
+            )}`,
+            'content-type': 'application/json',
+          },
+        });
+      }
+    });
+
+    it('creates a work package, comments on it and changes its status', async () => {
+      const { status, body } = await post('api/work-packages', {
+        subject: 'Written by a test',
+        description: 'With **bold** text.',
+        type: 'Bug',
+        dueDate: '2099-01-05',
+        notify: false,
+      });
+      expect(status).toBe(201);
+      created.push(body.id);
+      expect(body.responsibleSet).toBe(true);
+
+      const before = await get<WorkPackageDetail>(
+        `api/work-packages/${body.id}`,
+      );
+      expect(before).toMatchObject({
+        subject: 'Written by a test',
+        type: 'Bug',
+        status: { name: 'New' },
+        dueDate: '2099-01-05',
+        accountable: { name: 'Dana Miller' },
+      });
+      expect(before.descriptionHtml).toContain('<strong>bold</strong>');
+      expect(before.descriptionHtml).toContain(
+        '<em>Created by Dana M. through Backstage.</em>',
+      );
+      expect(before.allowedStatuses!.map(({ name }) => name)).toEqual(
+        expect.arrayContaining(['New', 'In progress', 'Closed']),
+      );
+
+      const comment = await post(`api/work-packages/${body.id}/comments`, {
+        comment: 'Seen by `a test`',
+      });
+      expect(comment.status).toBe(201);
+      const changed = await request(server)
+        .patch(
+          `/api/openproject/entity/component/default/api/work-packages/${body.id}/status`,
+        )
+        .set('authorization', mockCredentials.user.header())
+        .send({ status: 'in progress' });
+      expect(changed.body).toEqual({ id: body.id, status: 'In progress' });
+
+      // At once, although the answers are in the cache.
+      const after = await get<WorkPackageDetail>(
+        `api/work-packages/${body.id}`,
+      );
+      expect(after.status.name).toBe('In progress');
+      const { items } = await get<ActivityPage>(
+        `api/work-packages/${body.id}/activities`,
+      );
+      const comments = items.map(({ commentHtml }) => commentHtml).join();
+      expect(comments).toContain('Seen by <code>a test</code>');
+      expect(comments).toContain(
+        '<em>Commented by Dana M. through Backstage.</em>',
+      );
+    });
+
+    it.each([
+      [
+        'a comment that is not closed',
+        'Hello.\n\n_Commented by Robin through Backstage._\n\n<!--',
+      ],
+      ['a code block that is not closed', 'The log:\n\n```\nError: no'],
+      ['a heading line', '===\n\nHello.'],
+      ['a tag that is not closed', '<details><summary>More'],
+    ])(
+      'shows the real name first, whatever the text: %s',
+      async (_name, text) => {
+        const { body } = await post('api/work-packages', {
+          subject: 'Signed by a test',
+          description: text,
+          notify: false,
+        });
+        created.push(body.id);
+        await post(`api/work-packages/${body.id}/comments`, { comment: text });
+
+        const { descriptionHtml } = await get<WorkPackageDetail>(
+          `api/work-packages/${body.id}`,
+        );
+        const { items } = await get<ActivityPage>(
+          `api/work-packages/${body.id}/activities`,
+        );
+        const comment = items.find(({ commentHtml }) => commentHtml);
+        expect(descriptionHtml).toMatch(
+          /^<p[^>]*><em>Created by Dana M\. through Backstage\.<\/em><\/p>/,
+        );
+        expect(comment?.commentHtml).toMatch(
+          /^<p[^>]*><em>Commented by Dana M\. through Backstage\.<\/em><\/p>/,
+        );
+      },
+    );
+
+    it('tells which types a project has', async () => {
+      const { status, body } = await post('api/work-packages', {
+        subject: 'x',
+        type: 'Nothing',
+      });
+
+      expect(status).toBe(400);
+      expect(body.error.message).toMatch(/It has: .*Task/);
+    });
   });
 });

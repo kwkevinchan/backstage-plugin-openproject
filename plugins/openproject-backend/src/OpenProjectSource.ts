@@ -42,7 +42,7 @@ export class OpenProjectSource {
   readonly client: OpenProjectClient;
   readonly instance: OpenProjectInstanceConfig;
   private readonly cache: CacheService;
-  private readonly logger: LoggerService;
+  readonly logger: LoggerService;
 
   constructor(options: {
     client: OpenProjectClient;
@@ -90,6 +90,26 @@ export class OpenProjectSource {
       `${this.instance.name}:version:${projectId}`,
     );
     return `${projectId}@${version ?? 0}`;
+  }
+
+  /** Makes every answer that depends on the project out of date. */
+  async markProjectChanged(projectId: number): Promise<void> {
+    // The time and not a counter: two changes at once must not end up with
+    // the same number, nor a lost entry with one that was in use before.
+    await this.cache.set(
+      `${this.instance.name}:version:${projectId}`,
+      Date.now(),
+    );
+  }
+
+  /** Makes everything about the work package out of date, lists included. */
+  async markWorkPackageChanged(id: number, projectId: number): Promise<void> {
+    await Promise.all([
+      this.cache.delete(`${this.instance.name}:detail:${id}`),
+      this.cache.delete(`${this.instance.name}:activities:${id}`),
+      this.cache.delete(`${this.instance.name}:comments:${id}`),
+      this.markProjectChanged(projectId),
+    ]);
   }
 
   async getProjects(identifiers: string[]): Promise<ProjectDto[]> {

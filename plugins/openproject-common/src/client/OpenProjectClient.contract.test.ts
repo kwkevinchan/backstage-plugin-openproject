@@ -21,7 +21,7 @@ import { halLinkId } from './hal';
  * Runs the client against the OpenProject test server with its example data:
  *
  *   yarn openproject:up
- *   OPENPROJECT_TEST_URL=http://localhost:8080 yarn test contract
+ *   OPENPROJECT_TEST_URL=http://localhost:8080 yarn test --runInBand contract
  */
 const baseUrl = process.env.OPENPROJECT_TEST_URL;
 const describeWithServer = baseUrl ? describe : describe.skip;

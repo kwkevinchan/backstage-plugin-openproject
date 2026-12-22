@@ -89,3 +89,19 @@ function decodeFileName(url: string | undefined): string | undefined {
     return last;
   }
 }
+
+/** The text of cleaned HTML, with a line for each block. */
+export function toPlainText(html: string, maxLength: number): string {
+  const text = sanitizeHtml(
+    html.replace(/<\/(p|li|h\d|tr|pre|blockquote)>|<br\s*\/?>/g, '$&\n'),
+    { allowedTags: [], allowedAttributes: {} },
+  )
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
+}

@@ -30,6 +30,10 @@ export class OpenProjectApiError extends CustomErrorBase {
     readonly statusCode: number,
     /** For example `urn:openproject-org:api:v3:errors:NotFound`. */
     readonly errorIdentifier?: string,
+    /** What OpenProject says is wrong, made for people. */
+    readonly reason?: string,
+    /** The fields of the request that are wrong, for example `responsible`. */
+    readonly attributes: string[] = [],
   ) {
     super(message);
   }

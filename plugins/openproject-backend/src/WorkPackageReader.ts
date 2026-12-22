@@ -145,9 +145,12 @@ export class WorkPackageReader {
     );
   }
 
-  async getFilterOptions(scope: EntityScope): Promise<FilterOptions> {
+  async getFilterOptions(
+    scope: EntityScope,
+    query: ListQuery,
+  ): Promise<FilterOptions> {
     const [projects, statuses] = await Promise.all([
-      this.source.getProjectsOf(scope),
+      this.getProjects(scope, query),
       this.source.getStatuses(),
     ]);
     const perProject = await Promise.all(
@@ -165,17 +168,24 @@ export class WorkPackageReader {
     };
   }
 
-  /** What every list needs first. */
-  private async prepare(scope: EntityScope, query: ListQuery) {
-    if (query.project && !scope.projects.includes(query.project)) {
+  /** The projects of the scope, or the one of them that the query names. */
+  private async getProjects(
+    scope: EntityScope,
+    { project }: ListQuery,
+  ): Promise<ProjectDto[]> {
+    if (project === undefined) return this.source.getProjectsOf(scope);
+    if (!scope.projects.includes(project)) {
       throw new NotFoundError(
-        `Project '${query.project}' does not belong to the entity`,
+        `Project '${project}' does not belong to the entity`,
       );
     }
+    return this.source.getProjects([project]);
+  }
+
+  /** What every list needs first. */
+  private async prepare(scope: EntityScope, query: ListQuery) {
     const [projects, statuses, saved] = await Promise.all([
-      query.project
-        ? this.source.getProjects([query.project])
-        : this.source.getProjectsOf(scope),
+      this.getProjects(scope, query),
       this.source.getStatuses(),
       scope.queryId === undefined
         ? undefined
