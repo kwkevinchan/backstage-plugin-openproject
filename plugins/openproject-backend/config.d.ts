@@ -79,7 +79,7 @@ export interface Config {
 
     search?: {
       /**
-       * Work packages closed longer ago than this are not indexed.
+       * Work packages last changed longer ago than this, and closed, are not indexed.
        * Default: 90
        */
       closedWithinDays?: number;

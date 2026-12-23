@@ -31,4 +31,9 @@ backend.add(
   import('@kwkevinchan/backstage-plugin-catalog-backend-module-openproject'),
 );
 
+backend.add(import('@backstage/plugin-search-backend'));
+backend.add(
+  import('@kwkevinchan/backstage-plugin-search-backend-module-openproject'),
+);
+
 backend.start();
