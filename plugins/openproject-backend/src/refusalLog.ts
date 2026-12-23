@@ -22,9 +22,11 @@ import {
 } from './errors';
 
 /**
- * A registry whose actions log why they refuse a call. The Scaffolder shows
- * its user only the status code of the answer, so without this nobody could
- * find out the reason.
+ * A registry whose actions log why they refuse a call. Without
+ * `@kwkevinchan/backstage-plugin-scaffolder-backend-module-openproject`, the
+ * Scaffolder shows its user only the status code of the answer, so the log
+ * keeps the reason visible; with the module installed, the task page shows the
+ * reason directly as well.
  */
 export function withRefusalLog(
   registry: ActionsRegistryService,

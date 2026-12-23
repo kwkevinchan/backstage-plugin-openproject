@@ -5321,6 +5321,29 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@kwkevinchan/backstage-plugin-scaffolder-backend-module-openproject@workspace:plugins/scaffolder-backend-module-openproject":
+  version: 0.0.0-use.local
+  resolution: "@kwkevinchan/backstage-plugin-scaffolder-backend-module-openproject@workspace:plugins/scaffolder-backend-module-openproject"
+  dependencies:
+    "@backstage/backend-defaults": "backstage:^"
+    "@backstage/backend-plugin-api": "backstage:^"
+    "@backstage/backend-test-utils": "backstage:^"
+    "@backstage/cli": "backstage:^"
+    "@backstage/errors": "backstage:^"
+    "@backstage/plugin-auth-backend": "backstage:^"
+    "@backstage/plugin-auth-backend-module-guest-provider": "backstage:^"
+    "@backstage/plugin-catalog-backend": "backstage:^"
+    "@backstage/plugin-catalog-backend-module-scaffolder-entity-model": "backstage:^"
+    "@backstage/plugin-catalog-node": "backstage:^"
+    "@backstage/plugin-scaffolder-backend": "backstage:^"
+    "@backstage/plugin-scaffolder-node": "backstage:^"
+    "@kwkevinchan/backstage-plugin-openproject-backend": "workspace:^"
+    "@kwkevinchan/backstage-plugin-openproject-common": "workspace:^"
+    "@types/supertest": "npm:^2.0.12"
+    supertest: "npm:^6.2.4"
+  languageName: unknown
+  linkType: soft
+
 "@kwkevinchan/backstage-plugin-search-backend-module-openproject@workspace:^, @kwkevinchan/backstage-plugin-search-backend-module-openproject@workspace:plugins/search-backend-module-openproject":
   version: 0.0.0-use.local
   resolution: "@kwkevinchan/backstage-plugin-search-backend-module-openproject@workspace:plugins/search-backend-module-openproject"
