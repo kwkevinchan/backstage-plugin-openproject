@@ -48,8 +48,11 @@ import {
   EntityOpenProjectContent,
   EntityOpenProjectOverviewCard,
   EntityOpenProjectSubprojectsCard,
+  EntityOpenProjectTreeContent,
+  EntityOpenProjectVersionsCard,
   hasOpenProjectSubprojects,
   isOpenProjectAvailable,
+  isOpenProjectTreeAvailable,
   openProjectPlugin,
 } from '@kwkevinchan/backstage-plugin-openproject';
 import { Root } from './components/Root';
@@ -93,6 +96,9 @@ const entityPage = (
             <Grid item xs={12}>
               <EntityOpenProjectOverviewCard />
             </Grid>
+            <Grid item xs={12} md={6}>
+              <EntityOpenProjectVersionsCard />
+            </Grid>
           </EntitySwitch.Case>
         </EntitySwitch>
         <EntitySwitch>
@@ -110,6 +116,15 @@ const entityPage = (
       if={isOpenProjectAvailable}
     >
       <EntityOpenProjectContent />
+    </EntityLayout.Route>
+    <EntityLayout.Route
+      path="/openproject-tree"
+      title="Project tree"
+      if={entity =>
+        entity.kind === 'Group' || isOpenProjectTreeAvailable(entity)
+      }
+    >
+      <EntityOpenProjectTreeContent />
     </EntityLayout.Route>
   </EntityLayout>
 );

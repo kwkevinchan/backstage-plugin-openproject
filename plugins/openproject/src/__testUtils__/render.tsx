@@ -30,13 +30,15 @@ import type {
   CreateWorkPackageRequest,
   CreateWorkPackageResult,
   FilterOptions,
+  ProjectTreeNode,
   UpdateStatusResult,
+  VersionProgress,
   WorkPackageDetail,
   WorkPackageDto,
   WorkPackagePage,
   WorkPackageSummary,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
-import { openProjectApiRef } from '../api';
+import { openProjectApiRef, type ProjectScope } from '../api';
 import { entityContentRouteRef } from '../routes';
 
 export const project = {
@@ -111,27 +113,34 @@ export const pageOf = (
 
 export const createApi = () => ({
   getSummary: jest.fn(
-    async (_entity: Entity, _options?: { includeSubprojects?: boolean }) =>
-      summary,
+    async (_entity: Entity, _scope?: ProjectScope) => summary,
   ),
   listWorkPackages: jest.fn(async (_entity: Entity, _query: URLSearchParams) =>
     pageOf([workPackage()]),
   ),
-  getWorkPackage: jest.fn(async (_entity: Entity, id: number) =>
-    detail({ id, url: `https://op.example.com/work_packages/${id}` }),
+  getWorkPackage: jest.fn(
+    async (_entity: Entity, id: number, _scope?: ProjectScope) =>
+      detail({ id, url: `https://op.example.com/work_packages/${id}` }),
   ),
   getActivities: jest.fn(
-    async (_entity: Entity, _id: number): Promise<ActivityPage> => ({
+    async (
+      _entity: Entity,
+      _id: number,
+      _scope?: ProjectScope,
+    ): Promise<ActivityPage> => ({
       items: [],
       total: 0,
     }),
   ),
   getFilterOptions: jest.fn(
-    async (
-      _entity: Entity,
-      _options: { includeSubprojects: boolean; project?: string },
-    ) => options,
+    async (_entity: Entity, _scope: ProjectScope) => options,
   ),
+  getVersions: jest.fn(
+    async (_entity: Entity): Promise<VersionProgress[]> => [],
+  ),
+  getProjectTree: jest.fn(async (_entity: Entity): Promise<ProjectTreeNode> => {
+    throw new Error('No tree in this test');
+  }),
   createWorkPackage: jest.fn(
     async (
       _entity: Entity,

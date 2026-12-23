@@ -24,6 +24,11 @@ export const entityContentRouteRef = createRouteRef({
   id: 'openproject:entity-content',
 });
 
+/** The project tree tab of an entity. */
+export const entityTreeRouteRef = createRouteRef({
+  id: 'openproject:entity-tree',
+});
+
 /** The list of the catalog. */
 export const catalogIndexRouteRef = createExternalRouteRef({
   id: 'openproject:catalog-index',

@@ -16,6 +16,7 @@
 
 import { useCallback, useMemo } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
+import { type ProjectScope, toQuery } from '../api';
 
 /** The filters that hold a list of ids. */
 export type IdFilter = 'type' | 'assignee' | 'version';
@@ -86,9 +87,16 @@ export function writeListState(
   return search;
 }
 
-/** The state as parameters of the backend route. */
-export function toBackendQuery(state: ListState): URLSearchParams {
-  const query = writeListState({ ...state, page: 1 });
+/** The state as parameters of the backend route, for the projects in scope. */
+export function toBackendQuery(
+  state: ListState,
+  scope: ProjectScope,
+): URLSearchParams {
+  const query = writeListState(
+    { ...state, includeSubprojects: false, page: 1 },
+    toQuery(scope),
+  );
+  if (scope.includeSubprojects) query.set('includeSubprojects', 'true');
   query.set('offset', String(state.page));
   query.set('pageSize', String(state.pageSize));
   return query;

@@ -109,6 +109,7 @@ export class OpenProjectSource {
   }): Promise<void> {
     await Promise.all([
       this.cache.delete(`${this.instance.name}:project:${project.identifier}`),
+      this.cache.delete(`${this.instance.name}:projects`),
       this.markProjectChanged(project.id),
     ]);
   }
@@ -151,8 +152,17 @@ export class OpenProjectSource {
    * gone from OpenProject, or that the bot lost access to. It is left out
    * until the next import removes it; a project in the annotation of the
    * entity itself has to be there.
+   *
+   * The project tree can be long, and a request for each project too much, so
+   * its projects come from the list of all.
    */
   async getProjectsOf(scope: EntityScope): Promise<ProjectDto[]> {
+    if (scope.isTree) {
+      const wanted = new Set(scope.projects);
+      return (await this.getAllProjects()).filter(({ identifier }) =>
+        wanted.has(identifier),
+      );
+    }
     const projects = await Promise.all(
       scope.projects.map(async identifier => {
         try {
@@ -165,6 +175,26 @@ export class OpenProjectSource {
       }),
     );
     return projects.flat();
+  }
+
+  /** The active projects that the bot can see. */
+  async getAllProjects(): Promise<ProjectDto[]> {
+    return this.cached('projects', async () => {
+      const projects: ProjectDto[] = [];
+      for (let offset = 1; ; offset++) {
+        const page = await this.client.listProjects({
+          sortBy: [['id', 'asc']],
+          offset,
+          pageSize: 100,
+        });
+        projects.push(
+          ...page._embedded.elements.map(project =>
+            toProjectDto(this.instance.baseUrl, project),
+          ),
+        );
+        if (page.count === 0 || projects.length >= page.total) return projects;
+      }
+    });
   }
 
   async getStatuses(): Promise<StatusDto[]> {

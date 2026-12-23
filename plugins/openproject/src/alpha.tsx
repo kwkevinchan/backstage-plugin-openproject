@@ -37,7 +37,12 @@ import {
 import { OpenProjectBackendClient, openProjectApiRef } from './api';
 import { hasOpenProjectSubprojects } from './hasOpenProjectSubprojects';
 import { isOpenProjectAvailable } from './isOpenProjectAvailable';
-import { catalogIndexRouteRef, entityContentRouteRef } from './routes';
+import { isOpenProjectTreeAvailable } from './isOpenProjectTreeAvailable';
+import {
+  catalogIndexRouteRef,
+  entityContentRouteRef,
+  entityTreeRouteRef,
+} from './routes';
 
 const openProjectApi = ApiBlueprint.make({
   params: defineParams =>
@@ -71,6 +76,33 @@ const subprojectsCard = EntityCardBlueprint.make({
   },
 });
 
+const versionsCard = EntityCardBlueprint.makeWithOverrides({
+  name: 'versions',
+  factory: (originalFactory, { apis }) =>
+    originalFactory({
+      filter: entity => isOpenProjectAvailable(entity, { apis }),
+      loader: () =>
+        import('./components/VersionsCard').then(m =>
+          compatWrapper(<m.VersionsCard />),
+        ),
+    }),
+});
+
+const treeContent = EntityContentBlueprint.makeWithOverrides({
+  name: 'tree',
+  factory: (originalFactory, { apis }) =>
+    originalFactory({
+      path: 'openproject-tree',
+      title: 'Project tree',
+      routeRef: convertLegacyRouteRef(entityTreeRouteRef),
+      filter: entity => isOpenProjectTreeAvailable(entity, { apis }),
+      loader: () =>
+        import('./components/ProjectTreeContent').then(m =>
+          compatWrapper(<m.ProjectTreeContent />),
+        ),
+    }),
+});
+
 const entityContent = EntityContentBlueprint.makeWithOverrides({
   factory: (originalFactory, { apis }) =>
     originalFactory({
@@ -94,9 +126,19 @@ export default createFrontendPlugin({
   pluginId: 'openproject',
   title: 'OpenProject',
   info: { packageJson: () => import('../package.json') },
-  routes: { entityContent: convertLegacyRouteRef(entityContentRouteRef) },
+  routes: {
+    entityContent: convertLegacyRouteRef(entityContentRouteRef),
+    entityTree: convertLegacyRouteRef(entityTreeRouteRef),
+  },
   externalRoutes: {
     catalogIndex: convertLegacyRouteRef(catalogIndexRouteRef),
   },
-  extensions: [openProjectApi, overviewCard, subprojectsCard, entityContent],
+  extensions: [
+    openProjectApi,
+    overviewCard,
+    versionsCard,
+    subprojectsCard,
+    entityContent,
+    treeContent,
+  ],
 });

@@ -14,13 +14,14 @@
  * limitations under the License.
  */
 
-import { NotFoundError } from '@backstage/errors';
+import { InputError, NotFoundError } from '@backstage/errors';
 import {
   type FilterOptions,
   halLink,
   halLinkId,
   type OpenProjectFilter,
   type ProjectDto,
+  type VersionProgress,
   type WorkPackagePage,
   type WorkPackageSummary,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
@@ -31,7 +32,8 @@ import {
   readSavedQuery,
   type SavedQuery,
 } from './filters';
-import type { ListQuery } from './listQuery';
+import { inBatches } from './inBatches';
+import type { ListQuery, StatusFilter } from './listQuery';
 import type { OpenProjectSource } from './OpenProjectSource';
 import type { EntityScope } from './scope';
 
@@ -44,7 +46,13 @@ const uniqueById = <T extends { id: number }>(items: T[]): T[] => [
 
 /** Reads the lists of work packages. */
 export class WorkPackageReader {
-  constructor(private readonly source: OpenProjectSource) {}
+  constructor(
+    private readonly source: OpenProjectSource,
+    private readonly options: {
+      /** A node of the project tree with more projects has no list. */
+      maxProjectsPerQuery: number;
+    },
+  ) {}
 
   async getSummary(
     scope: EntityScope,
@@ -153,8 +161,9 @@ export class WorkPackageReader {
       this.getProjects(scope, query),
       this.source.getStatuses(),
     ]);
-    const perProject = await Promise.all(
-      projects.map(project => this.getProjectOptions(project)),
+    // A few at a time, because a tree can have many projects.
+    const perProject = await inBatches(projects, 5, project =>
+      this.getProjectOptions(project),
     );
     return {
       statuses,
@@ -168,12 +177,76 @@ export class WorkPackageReader {
     };
   }
 
+  /** The versions that are not closed, with the numbers of the list. */
+  async getVersions(
+    scope: EntityScope,
+    query: ListQuery,
+  ): Promise<VersionProgress[]> {
+    const { projects, statuses, saved } = await this.prepare(scope, query);
+    const perProject = await inBatches(projects, 5, project =>
+      this.getVersionsOf(project),
+    );
+    const versions = uniqueById(perProject.flat()).filter(
+      ({ isClosed }) => !isClosed,
+    );
+    if (versions.length === 0) return [];
+
+    const countByVersion = async (status: StatusFilter) => {
+      const filters = buildFilters({
+        projectIds: projects.map(({ id }) => id),
+        query: { ...query, status },
+        saved,
+        statuses,
+      });
+      const page =
+        filters &&
+        (await this.source.client.listWorkPackages({
+          filters,
+          groupBy: 'version',
+          includeSubprojects: false,
+          pageSize: 0,
+        }));
+      return new Map(
+        page?.groups?.map(group => [
+          halLinkId(group._links.valueLink?.[0]),
+          group.count,
+        ]),
+      );
+    };
+    return this.source.cached(
+      await this.listKey('versions', projects, scope, query),
+      async () => {
+        const [open, closed] = await Promise.all([
+          countByVersion('open'),
+          countByVersion('closed'),
+        ]);
+        return versions.sort(byName).map(({ id, name, sharedBy }) => ({
+          id,
+          name,
+          sharedBy,
+          open: open.get(id) ?? 0,
+          closed: closed.get(id) ?? 0,
+          url: `${this.source.instance.baseUrl}/versions/${id}`,
+        }));
+      },
+    );
+  }
+
   /** The projects of the scope, or the one of them that the query names. */
   private async getProjects(
     scope: EntityScope,
     { project }: ListQuery,
   ): Promise<ProjectDto[]> {
-    if (project === undefined) return this.source.getProjectsOf(scope);
+    if (project === undefined) {
+      const projects = await this.source.getProjectsOf(scope);
+      const { maxProjectsPerQuery: max } = this.options;
+      if (scope.isTree && projects.length > max) {
+        throw new InputError(
+          `This part of the tree has more than ${max} projects, which is too many for a list`,
+        );
+      }
+      return projects;
+    }
     if (!scope.projects.includes(project)) {
       throw new NotFoundError(
         `Project '${project}' does not belong to the entity`,
@@ -211,24 +284,37 @@ export class WorkPackageReader {
         const [types, assignees, versions] = await Promise.all([
           this.source.client.listTypes(project.id),
           this.source.client.listAvailableAssignees(project.id),
-          this.source.client.listVersions(project.id),
+          this.getVersionsOf(project),
         ]);
         return {
           types: types.map(({ id, name }) => ({ id, name })),
           assignees: assignees.map(toPrincipalDto),
-          versions: versions.map(version => {
-            const definedBy = halLink(version, 'definingProject');
-            return {
-              id: version.id,
-              name: version.name,
-              sharedBy:
-                halLinkId(definedBy) === project.id
-                  ? undefined
-                  : definedBy?.title,
-            };
-          }),
+          versions: versions.map(({ id, name, sharedBy }) => ({
+            id,
+            name,
+            sharedBy,
+          })),
         };
       },
+    );
+  }
+
+  private async getVersionsOf(project: ProjectDto) {
+    return this.source.cached(
+      `project-versions:${await this.source.versionedId(project.id)}`,
+      async () =>
+        (await this.source.client.listVersions(project.id)).map(version => {
+          const definedBy = halLink(version, 'definingProject');
+          return {
+            id: version.id,
+            name: version.name,
+            isClosed: version.status === 'closed',
+            sharedBy:
+              halLinkId(definedBy) === project.id
+                ? undefined
+                : definedBy?.title,
+          };
+        }),
     );
   }
 

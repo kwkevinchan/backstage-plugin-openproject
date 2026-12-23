@@ -31,33 +31,50 @@ import type {
   CreateWorkPackageRequest,
   CreateWorkPackageResult,
   FilterOptions,
+  ProjectTreeNode,
   UpdateStatusResult,
+  VersionProgress,
   WorkPackageDetail,
   WorkPackagePage,
   WorkPackageSummary,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 
+/**
+ * The projects to look at. Without anything, those in the annotation of the
+ * entity.
+ */
+export interface ProjectScope {
+  /** With the projects below. */
+  includeSubprojects?: boolean;
+  /** Everything in the project tree of the entity. */
+  tree?: boolean;
+  /** Only this node of the tree and what is below. */
+  node?: string;
+  /** Only this one of the projects. */
+  project?: string;
+}
+
 /** Reads and changes OpenProject through the backend plugin. */
 export interface OpenProjectApi {
-  getSummary(
-    entity: Entity,
-    options?: { includeSubprojects?: boolean },
-  ): Promise<WorkPackageSummary>;
+  getSummary(entity: Entity, scope?: ProjectScope): Promise<WorkPackageSummary>;
   /** `query` has the parameters of the backend route. */
   listWorkPackages(
     entity: Entity,
     query: URLSearchParams,
   ): Promise<WorkPackagePage>;
-  getWorkPackage(entity: Entity, id: number): Promise<WorkPackageDetail>;
-  getActivities(entity: Entity, id: number): Promise<ActivityPage>;
-  getFilterOptions(
+  getWorkPackage(
     entity: Entity,
-    options: {
-      includeSubprojects: boolean;
-      /** Only what this project of the entity has. */
-      project?: string;
-    },
-  ): Promise<FilterOptions>;
+    id: number,
+    scope?: ProjectScope,
+  ): Promise<WorkPackageDetail>;
+  getActivities(
+    entity: Entity,
+    id: number,
+    scope?: ProjectScope,
+  ): Promise<ActivityPage>;
+  getFilterOptions(entity: Entity, scope: ProjectScope): Promise<FilterOptions>;
+  getVersions(entity: Entity): Promise<VersionProgress[]>;
+  getProjectTree(entity: Entity): Promise<ProjectTreeNode>;
   createWorkPackage(
     entity: Entity,
     request: CreateWorkPackageRequest,
@@ -79,6 +96,14 @@ export interface OpenProjectApi {
 export const openProjectApiRef = createApiRef<OpenProjectApi>({
   id: 'plugin.openproject.api',
 });
+
+/** The scope as parameters of the routes; the default is left out. */
+export const toQuery = (scope: ProjectScope): URLSearchParams =>
+  new URLSearchParams(
+    Object.entries(scope).flatMap(([name, value]) =>
+      value ? [[name, String(value)]] : [],
+    ),
+  );
 
 const entityPath = ({ kind, namespace, name }: CompoundEntityRef): string =>
   ['entity', kind, namespace, name].map(encodeURIComponent).join('/');
@@ -104,14 +129,9 @@ export class OpenProjectBackendClient implements OpenProjectApi {
 
   async getSummary(
     entity: Entity,
-    options: { includeSubprojects?: boolean } = {},
+    scope: ProjectScope = {},
   ): Promise<WorkPackageSummary> {
-    return this.request(
-      entity,
-      options.includeSubprojects
-        ? 'summary?includeSubprojects=true'
-        : 'summary',
-    );
+    return this.request(entity, `summary?${toQuery(scope)}`);
   }
 
   async listWorkPackages(
@@ -121,23 +141,38 @@ export class OpenProjectBackendClient implements OpenProjectApi {
     return this.request(entity, `work-packages?${query}`);
   }
 
-  async getWorkPackage(entity: Entity, id: number): Promise<WorkPackageDetail> {
-    return this.request(entity, `work-packages/${id}`);
+  async getWorkPackage(
+    entity: Entity,
+    id: number,
+    scope: ProjectScope = {},
+  ): Promise<WorkPackageDetail> {
+    return this.request(entity, `work-packages/${id}?${toQuery(scope)}`);
   }
 
-  async getActivities(entity: Entity, id: number): Promise<ActivityPage> {
-    return this.request(entity, `work-packages/${id}/activities`);
+  async getActivities(
+    entity: Entity,
+    id: number,
+    scope: ProjectScope = {},
+  ): Promise<ActivityPage> {
+    return this.request(
+      entity,
+      `work-packages/${id}/activities?${toQuery(scope)}`,
+    );
   }
 
   async getFilterOptions(
     entity: Entity,
-    options: { includeSubprojects: boolean; project?: string },
+    scope: ProjectScope,
   ): Promise<FilterOptions> {
-    const query = new URLSearchParams({
-      includeSubprojects: String(options.includeSubprojects),
-      ...(options.project !== undefined && { project: options.project }),
-    });
-    return this.request(entity, `filter-options?${query}`);
+    return this.request(entity, `filter-options?${toQuery(scope)}`);
+  }
+
+  async getVersions(entity: Entity): Promise<VersionProgress[]> {
+    return this.request(entity, 'versions');
+  }
+
+  async getProjectTree(entity: Entity): Promise<ProjectTreeNode> {
+    return this.request(entity, 'tree');
   }
 
   async createWorkPackage(

@@ -1,0 +1,36 @@
+/* The drawer goes above the list when there is no room next to it. */
+.withDrawer {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+  gap: var(--bui-space-4);
+}
+
+.list {
+  flex: 1 1 640px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bui-space-4);
+}
+.versions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bui-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bar {
+  height: 8px;
+  margin-top: var(--bui-space-1);
+  overflow: hidden;
+  background: var(--bui-bg-neutral-3);
+  border-radius: 4px;
+}
+
+.bar > div {
+  height: 100%;
+  background: var(--bui-bg-solid);
+}

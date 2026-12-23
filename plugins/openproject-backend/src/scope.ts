@@ -18,6 +18,7 @@ import type { BackstageCredentials } from '@backstage/backend-plugin-api';
 import { CATALOG_FILTER_EXISTS } from '@backstage/catalog-client';
 import {
   type CompoundEntityRef,
+  type Entity,
   stringifyEntityRef,
 } from '@backstage/catalog-model';
 import { InputError, NotFoundError } from '@backstage/errors';
@@ -25,10 +26,19 @@ import type { CatalogService } from '@backstage/plugin-catalog-node';
 import {
   isOpenProjectResource,
   type OpenProjectConfig,
+  type OpenProjectEntityRef,
   openProjectAnnotations,
   readOpenProjectEntityRef,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
+import {
+  buildProjectTree,
+  findNode,
+  projectsOf,
+  type TreeNode,
+} from './projectTree';
 import { findSubprojects } from './subprojects';
+
+const NOT_LINKED = 'The entity is not linked to OpenProject';
 
 /** The part of OpenProject that a request may read. */
 export interface EntityScope {
@@ -40,6 +50,11 @@ export interface EntityScope {
   /** Identifiers of the projects in the annotation alone. */
   ownProjects: string[];
   queryId?: number;
+  /**
+   * The projects come from the project tree. Those that the bot cannot see
+   * are left out there, where they would be an error on the entity itself.
+   */
+  isTree?: boolean;
 }
 
 /**
@@ -60,27 +75,13 @@ export class EntityScopeReader {
     credentials: BackstageCredentials,
     options: { includeSubprojects: boolean },
   ): Promise<EntityScope> {
-    const { catalog, config } = this.options;
-    const entity = await catalog.getEntityByRef(entityRef, { credentials });
-    if (!entity) throw new NotFoundError('Entity not found');
-
-    const ref = readOpenProjectEntityRef(entity, config.annotationPrefix);
-    if (!ref) {
-      throw new NotFoundError('The entity is not linked to OpenProject');
-    }
-    if (ref.instance && ref.instance !== config.instance.name) {
-      const { instance } = openProjectAnnotations(config.annotationPrefix);
-      throw new InputError(
-        `Annotation ${instance} names '${ref.instance}', which is not configured`,
-      );
-    }
+    const entity = await this.getEntity(entityRef, credentials);
+    const ref = this.readLink(entity);
+    if (!ref) throw new NotFoundError(NOT_LINKED);
     const subprojects = options.includeSubprojects
       ? await findSubprojects(entity, {
-          annotationPrefix: config.annotationPrefix,
-          readEntities: async entityRefs =>
-            (
-              await catalog.getEntitiesByRefs({ entityRefs }, { credentials })
-            ).items,
+          annotationPrefix: this.options.config.annotationPrefix,
+          readEntities: this.entitiesReader(credentials),
         })
       : [];
     return {
@@ -88,6 +89,84 @@ export class EntityScopeReader {
       ownProjects: ref.projects,
       queryId: ref.queryId,
     };
+  }
+
+  /** The project tree of an entity, as far as the caller can read it. */
+  async readTree(
+    entityRef: CompoundEntityRef,
+    credentials: BackstageCredentials,
+  ): Promise<TreeNode> {
+    return (await this.readEntityWithTree(entityRef, credentials)).tree;
+  }
+
+  /** Everything in the project tree, or below one of its nodes. */
+  async readTreeScope(
+    entityRef: CompoundEntityRef,
+    credentials: BackstageCredentials,
+    nodeId?: string,
+  ): Promise<EntityScope> {
+    const { tree, ref } = await this.readEntityWithTree(entityRef, credentials);
+    const node = nodeId === undefined ? tree : findNode(tree, nodeId);
+    if (!node) throw new NotFoundError(`Node '${nodeId}' is not in the tree`);
+    return {
+      projects: projectsOf(node),
+      ownProjects: ref?.projects ?? [],
+      isTree: true,
+    };
+  }
+
+  private async readEntityWithTree(
+    entityRef: CompoundEntityRef,
+    credentials: BackstageCredentials,
+  ) {
+    const { config } = this.options;
+    const { relations, maxDepth, showOn } = config.tree;
+    const entity = await this.getEntity(entityRef, credentials);
+    const ref = this.readLink(entity);
+    const hasTree = showOn.some(
+      ({ kind }) =>
+        kind.toLocaleLowerCase('en-US') ===
+        entity.kind.toLocaleLowerCase('en-US'),
+    );
+    if (!ref && !hasTree) throw new NotFoundError(NOT_LINKED);
+
+    const tree = await buildProjectTree(entity, {
+      annotationPrefix: config.annotationPrefix,
+      instanceName: config.instance.name,
+      relations,
+      maxDepth,
+      readEntities: this.entitiesReader(credentials),
+    });
+    return { tree, ref };
+  }
+
+  private async getEntity(
+    entityRef: CompoundEntityRef,
+    credentials: BackstageCredentials,
+  ): Promise<Entity> {
+    const { catalog } = this.options;
+    const entity = await catalog.getEntityByRef(entityRef, { credentials });
+    if (!entity) throw new NotFoundError('Entity not found');
+    return entity;
+  }
+
+  private entitiesReader(credentials: BackstageCredentials) {
+    const { catalog } = this.options;
+    return async (entityRefs: string[]) =>
+      (await catalog.getEntitiesByRefs({ entityRefs }, { credentials })).items;
+  }
+
+  /** What the annotations of the entity say, or an error about them. */
+  private readLink(entity: Entity): OpenProjectEntityRef | undefined {
+    const { annotationPrefix, instance } = this.options.config;
+    const ref = readOpenProjectEntityRef(entity, annotationPrefix);
+    if (ref?.instance && ref.instance !== instance.name) {
+      const names = openProjectAnnotations(annotationPrefix);
+      throw new InputError(
+        `Annotation ${names.instance} names '${ref.instance}', which is not configured`,
+      );
+    }
+    return ref;
   }
 
   /** Finds an entity that the caller can read and that names the project. */

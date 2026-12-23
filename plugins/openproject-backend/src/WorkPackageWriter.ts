@@ -174,15 +174,17 @@ export class WorkPackageWriter {
     scope: EntityScope,
     identifier: string | undefined,
   ): Promise<ProjectDto> {
-    if (identifier === undefined && scope.ownProjects.length > 1) {
+    const { ownProjects, projects } = scope;
+    if (identifier === undefined && ownProjects.length !== 1) {
+      const names = ownProjects.length > 0 ? ownProjects : projects;
       throw new InputError(
-        `The entity has several projects; name one of ${scope.ownProjects.join(
+        `The entity does not have exactly one project; name one of ${names.join(
           ', ',
         )}`,
       );
     }
     const [project] = await this.source.getProjects(
-      this.narrow(scope, identifier ?? scope.ownProjects[0]).projects,
+      this.narrow(scope, identifier ?? ownProjects[0]).projects,
     );
     return project;
   }

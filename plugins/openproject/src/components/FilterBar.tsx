@@ -66,8 +66,10 @@ export function FilterBar(props: {
   onChange: (change: Partial<ListState>) => void;
   /** The entity shows a saved query, which can have its own status filter. */
   hasQuery: boolean;
+  /** The list can include the subprojects. */
+  hasSubprojects: boolean;
 }) {
-  const { options, state, onChange, hasQuery } = props;
+  const { options, state, onChange, hasQuery, hasSubprojects } = props;
 
   // Typing changes the address, and with it the request, only after a pause.
   const [text, setText] = useState(state.q);
@@ -137,11 +139,13 @@ export function FilterBar(props: {
         isSelected={state.overdue}
         onChange={overdue => onChange({ overdue })}
       />
-      <Switch
-        label="Include subprojects"
-        isSelected={state.includeSubprojects}
-        onChange={includeSubprojects => onChange({ includeSubprojects })}
-      />
+      {hasSubprojects && (
+        <Switch
+          label="Include subprojects"
+          isSelected={state.includeSubprojects}
+          onChange={includeSubprojects => onChange({ includeSubprojects })}
+        />
+      )}
     </Flex>
   );
 }
