@@ -63,6 +63,7 @@
     "@backstage/errors": "backstage:^",
     "@backstage/frontend-plugin-api": "backstage:^",
     "@backstage/plugin-catalog-react": "backstage:^",
+    "@backstage/plugin-search-react": "backstage:^",
     "@backstage/ui": "backstage:^",
     "@kwkevinchan/backstage-plugin-openproject-common": "workspace:^",
     "@remixicon/react": ">=4.6.0 <4.9.0",

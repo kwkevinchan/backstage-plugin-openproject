@@ -270,6 +270,43 @@ The index has all open work packages, and the closed ones that changed in the
 last `closedWithinDays` days. OpenProject does not tell when a work package was
 closed, so a comment on an old one brings it back for that time.
 
+After the first startup, work packages become searchable only after the next
+scheduled index run (every 10 minutes by default), because the first run starts
+3 seconds after boot before projects are imported into the catalog. With the
+default in-memory search engine (Lunr), a backend restart can also require
+waiting for the next scheduled run. To index sooner, configure
+`search.collators.openproject.schedule` with a shorter `frequency` or set
+`initialDelay` longer than the first catalog import; setting `schedule` replaces
+the default 3-second initial delay. The backend log line
+`Collected N work packages of M OpenProject projects for the search` shows how
+many work packages a run indexed.
+
+To add **OpenProject** to the Result Type filter on the search page:
+
+- **New frontend system**: enable the extension in `app-config.yaml` (disabled
+  by default; requires installing
+  `@kwkevinchan/backstage-plugin-search-backend-module-openproject` first):
+
+  ```yaml
+  app:
+    extensions:
+      - search-filter-result-type:openproject
+  ```
+
+  Until the OpenProject index is built, enabling this filter hides result counts
+  across all types; the counts return once work packages are indexed.
+
+- **Legacy frontend system**: add the entry to `types` in `SearchType.Accordion`
+  on your `SearchPage`:
+
+  ```tsx
+  {
+    value: 'openproject',
+    name: 'OpenProject',
+    icon: <RiTaskLine />,
+  }
+  ```
+
 ## Installation
 
 Add the backend plugin:
@@ -352,17 +389,21 @@ createApiFactory(
    work packages_.
 3. To change work packages, add the permissions _Add work packages_, _Edit
    work packages_ and _Add comments_ to this role, and give the role a
-   workflow for every type: it decides which status can follow which. For the
-   accountable person, give the bot a **global** role with the permission
-   _View users' mail addresses_, and the members the permission _Become
-   assignee/responsible_.
+   workflow for every type: it decides which status can follow which. When
+   creating a new role, the form offers _Copy workflow from_—pick an existing
+   role that already has a workflow (for example, _Member_) to copy the
+   workflows for all types at once (this option is only available when creating
+   a new role, not on an existing one). For the accountable person, give the
+   bot a **global** role with the permission _View users' mail addresses_, and
+   the members the permission _Become assignee/responsible_.
 4. To create projects, add _Create projects_ to the global role. For a project
    below another one, the role of the bot in the upper project needs _Create
    subprojects_. The bot becomes a member of what it creates with the role in
    _Administration → Projects → New project_ (_Role given to a non-admin user
    who creates a project_). Make one for it with the permissions of step 3 and
    the four that OpenProject asks for there: _View_ and _Edit project
-   attributes_, _View_ and _Manage members_. It needs a workflow too.
+   attributes_, _View_ and _Manage members_. It needs a workflow too—use _Copy
+   workflow from_ as in step 3.
 5. OpenProject hides from the bot what is outside its projects. A parent, a
    child or a relation there does not appear in Backstage, and an author the
    bot shares no project with is an _Unknown user_.
