@@ -38,15 +38,26 @@ function MultiSelect(props: {
   label: string;
   placeholder: string;
   options: { id: string; label: string }[];
+  /** The options have been read, so a value missing from them is stale. */
+  loaded: boolean;
   value: string[];
   onChange: (value: string[]) => void;
 }) {
+  // A filter can stay in the address after the projects in scope change, for
+  // example when another node of the tree is chosen. Its id is then not among
+  // the options, so it is listed too and can be seen and taken off.
+  const known = new Set(props.options.map(option => option.id));
+  const stale = props.loaded
+    ? props.value
+        .filter(id => !known.has(id))
+        .map(id => ({ id, label: `#${id} (not in these projects)` }))
+    : [];
   return (
     <Select
       label={props.label}
       placeholder={props.placeholder}
       selectionMode="multiple"
-      options={props.options}
+      options={[...props.options, ...stale]}
       value={props.value}
       onChange={keys => props.onChange((keys ?? []).map(String))}
       style={{ minWidth: 180 }}
@@ -97,6 +108,7 @@ export function FilterBar(props: {
     <Flex align="end" gap="3" style={{ flexWrap: 'wrap' }}>
       <MultiSelect
         label="Status"
+        loaded={options !== undefined}
         placeholder="As in the query"
         options={[...STATUS_GROUPS, ...byId(options?.statuses, s => s.name)]}
         value={status}
@@ -104,6 +116,7 @@ export function FilterBar(props: {
       />
       <MultiSelect
         label="Type"
+        loaded={options !== undefined}
         placeholder="All types"
         options={byId(options?.types, type => type.name)}
         value={state.type}
@@ -111,6 +124,7 @@ export function FilterBar(props: {
       />
       <MultiSelect
         label="Assignee"
+        loaded={options !== undefined}
         placeholder="Everyone"
         options={byId(options?.assignees, assignee => assignee.name)}
         value={state.assignee}
@@ -118,6 +132,7 @@ export function FilterBar(props: {
       />
       <MultiSelect
         label="Version"
+        loaded={options !== undefined}
         placeholder="All versions"
         options={byId(options?.versions, version =>
           version.sharedBy
