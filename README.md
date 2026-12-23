@@ -258,10 +258,6 @@ them over the generic action-service wrappers, Backstage logs a harmless
 for each of the four IDs whenever the Scaffolder resolves actions for a step,
 also for a step or a template that does not use OpenProject.
 
-With the module, templates can use the four actions even when
-`backend.actions.filter` excludes them or `pluginSources` leaves out
-`openproject`. `openproject.write` still decides whether they work.
-
 ### Search
 
 The search module indexes the number, subject, type and status of the work
