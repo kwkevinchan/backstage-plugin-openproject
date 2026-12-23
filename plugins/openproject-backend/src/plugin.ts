@@ -28,6 +28,7 @@ import {
 import { registerReadActions, registerWriteActions } from './actions';
 import { AuthorReader } from './author';
 import { OpenProjectSource } from './OpenProjectSource';
+import { ProjectTreeReader } from './ProjectTreeReader';
 import { createRouter } from './router';
 import { EntityScopeReader } from './scope';
 import { createWebhookRouter } from './webhook';
@@ -82,7 +83,10 @@ export const openProjectPlugin = createBackendPlugin({
         });
         const { write } = openProject;
         const scopes = new EntityScopeReader({ catalog, config: openProject });
-        const workPackages = new WorkPackageReader(source);
+        const { maxProjectsPerQuery } = openProject.tree;
+        const workPackages = new WorkPackageReader(source, {
+          maxProjectsPerQuery,
+        });
         const details = new WorkPackageDetailReader(source, {
           withAllowedStatuses: write.enabled,
         });
@@ -123,6 +127,7 @@ export const openProjectPlugin = createBackendPlugin({
             scopes,
             workPackages,
             details,
+            trees: new ProjectTreeReader(source, { maxProjectsPerQuery }),
             writes,
           }),
         );

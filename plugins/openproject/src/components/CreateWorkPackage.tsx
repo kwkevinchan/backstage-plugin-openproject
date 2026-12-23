@@ -33,24 +33,35 @@ import {
   TextAreaField,
   TextField,
 } from '@backstage/ui';
-import type { CreateWorkPackageResult } from '@kwkevinchan/backstage-plugin-openproject-common';
+import type {
+  CreateWorkPackageResult,
+  ProjectDto,
+  ProjectTreeNode,
+} from '@kwkevinchan/backstage-plugin-openproject-common';
 import { RiAddLine } from '@remixicon/react';
 import { openProjectApiRef } from '../api';
 import { describeWriteError, isUnconfirmed } from './writeError';
 
 const DEFAULT_TYPE = 'Task';
 
+const projectsOf = (node: ProjectTreeNode): ProjectDto[] => [
+  ...(node.project ? [node.project] : []),
+  ...node.children.flatMap(projectsOf),
+];
+
 interface CreateProps {
   entity: Entity;
   /** Identifiers of the projects that the entity names itself. */
   ownProjects: string[];
+  /** The part of the project tree to choose from. */
+  node?: ProjectTreeNode;
   onCreated: (result: CreateWorkPackageResult) => void;
   /** Nobody knows whether it was created. */
   onUnconfirmed: () => void;
 }
 
 function CreateForm(props: CreateProps) {
-  const { entity, ownProjects, onCreated, onUnconfirmed } = props;
+  const { entity, ownProjects, node, onCreated, onUnconfirmed } = props;
   const api = useApi(openProjectApiRef);
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
@@ -63,8 +74,10 @@ function CreateForm(props: CreateProps) {
 
   const projects = useAsync(
     async () =>
-      (await api.getSummary(entity, { includeSubprojects: true })).projects,
-    [api, entity],
+      node
+        ? projectsOf(node)
+        : (await api.getSummary(entity, { includeSubprojects: true })).projects,
+    [api, entity, node],
   );
   const types = useAsync(
     async () =>
@@ -72,11 +85,11 @@ function CreateForm(props: CreateProps) {
         ? []
         : (
             await api.getFilterOptions(entity, {
-              includeSubprojects: true,
+              ...(node ? { tree: true } : { includeSubprojects: true }),
               project,
             })
           ).types.map(({ name }) => name),
-    [api, entity, project],
+    [api, entity, node, project],
   );
   // Another project can lack the type that was chosen before.
   const typeNames = types.value ?? [];

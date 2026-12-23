@@ -25,11 +25,13 @@ import {
 } from './__testUtils__/backend';
 import {
   collection,
+  FakeError,
   FakeOpenProject,
   type FakeRequest,
 } from './__testUtils__/FakeOpenProject';
 
 const project = (id: number, identifier: string) => ({
+  active: true,
   _type: 'Project',
   id,
   identifier,
@@ -125,8 +127,16 @@ function answer({ url }: FakeRequest): object | undefined {
   switch (url.pathname.slice('/api/v3'.length)) {
     case '/workspaces/api':
       return project(37, 'api');
+    case '/workspaces/public':
+      return project(39, 'public');
+    case '/workspaces/closed':
+      return project(40, 'closed');
+    case '/workspaces/archived':
+      return { ...project(41, 'archived'), active: false };
     case '/workspaces/web':
       return project(38, 'web');
+    case '/projects':
+      return collection([project(37, 'api'), project(38, 'web')]);
     case '/statuses':
       return collection([
         { id: 1, name: 'New', isClosed: false, color: '#1098AD' },
@@ -135,6 +145,7 @@ function answer({ url }: FakeRequest): object | undefined {
       ]);
     case '/workspaces/37/types':
     case '/workspaces/38/types':
+    case '/workspaces/39/types':
       return collection([{ id: 4, name: 'Feature' }]);
     case '/workspaces/37/available_assignees':
       return collection([
@@ -148,6 +159,7 @@ function answer({ url }: FakeRequest): object | undefined {
         {
           id: 17,
           name: '2.0',
+          status: 'open',
           _links: {
             definingProject: {
               href: '/api/v3/projects/36',
@@ -158,10 +170,23 @@ function answer({ url }: FakeRequest): object | undefined {
         {
           id: 18,
           name: '1.4',
+          status: 'locked',
+          _links: { definingProject: { href: '/api/v3/projects/37' } },
+        },
+        {
+          id: 16,
+          name: '1.3',
+          status: 'closed',
           _links: { definingProject: { href: '/api/v3/projects/37' } },
         },
       ]);
+    case '/workspaces/39/available_assignees':
+    case '/workspaces/40/types':
+    case '/workspaces/40/versions':
+    case '/workspaces/40/available_assignees':
+      return new FakeError(403, { _type: 'Error', message: 'secret' });
     case '/workspaces/38/versions':
+    case '/workspaces/39/versions':
       return collection([]);
     case '/work_packages/92':
       return singleWorkPackage;
@@ -189,6 +214,19 @@ function answer({ url }: FakeRequest): object | undefined {
             _links: { status: { href: '/api/v3/statuses/1', title: 'New' } },
           },
         ]);
+      }
+      if (url.searchParams.get('groupBy') === 'version') {
+        const isClosed = url.searchParams.get('filters')!.includes('["12"]');
+        return collection([], {
+          groups: [
+            {
+              value: '2.0',
+              count: isClosed ? 5 : 3,
+              _links: { valueLink: [{ href: '/api/v3/versions/17' }] },
+            },
+            { value: null, count: 9, _links: { valueLink: [] } },
+          ],
+        });
       }
       if (url.searchParams.get('groupBy') === 'status') {
         const group = (id: number, count: number) => ({
@@ -239,6 +277,26 @@ describe('routes', () => {
         component('unlinked'),
         annotated('api', 'api'),
         annotated('both', 'api,web'),
+        annotated('public', 'api,public'),
+        annotated('without', 'api,closed'),
+        annotated('closed', 'closed'),
+        annotated('archived', 'archived'),
+        {
+          ...annotated('parent-of-archived', 'api'),
+          relations: [
+            { type: 'trackedIn', targetRef: 'resource:default/above-archived' },
+          ],
+        },
+        projectResource('above-archived', 'archived'),
+        projectResource('archived'),
+        {
+          ...annotated('parent-of-wrong', 'api'),
+          relations: [
+            { type: 'trackedIn', targetRef: 'resource:default/above-wrong' },
+          ],
+        },
+        projectResource('above-wrong', '12'),
+        projectResource('12'),
         annotated('web', 'web'),
         annotated('gone', 'gone'),
         {
@@ -401,10 +459,55 @@ describe('routes', () => {
         { kind: 'group', id: 8, name: 'Platform team' },
       ],
       versions: [
+        { id: 16, name: '1.3' },
         { id: 18, name: '1.4' },
         { id: 17, name: '2.0', sharedBy: 'Payments' },
       ],
     });
+  });
+
+  it('offers no assignees of a project that the bot can only read', async () => {
+    const { status, body } = await get('public/filter-options');
+
+    expect(status).toBe(200);
+    expect(body.types).toEqual([{ id: 4, name: 'Feature' }]);
+    // Those of the other project.
+    expect(body.assignees).toHaveLength(2);
+  });
+
+  it('leaves a project without work packages out of the options', async () => {
+    const { status, body } = await get('without/filter-options');
+
+    expect(status).toBe(200);
+    expect(body.types).toEqual([{ id: 4, name: 'Feature' }]);
+    expect(body.versions).toHaveLength(3);
+    expect((await get('without/versions')).body).toHaveLength(2);
+    // With nothing else to show, the reason is worth more than an empty page.
+    expect((await get('closed/filter-options')).status).toBe(502);
+    expect((await get('closed/versions')).status).toBe(502);
+  });
+
+  it('leaves out an archived subproject, which an administrator can see', async () => {
+    const { status } = await get(
+      'parent-of-archived/work-packages?includeSubprojects=true',
+    );
+
+    expect(status).toBe(200);
+    expect(JSON.parse(lastList().get('filters')!)[0].project.values).toEqual([
+      '37',
+    ]);
+    expect((await get('archived/work-packages')).status).toBe(404);
+  });
+
+  it('leaves out a subproject with wrong annotations', async () => {
+    const { status } = await get(
+      'parent-of-wrong/work-packages?includeSubprojects=true',
+    );
+
+    expect(status).toBe(200);
+    expect(JSON.parse(lastList().get('filters')!)[0].project.values).toEqual([
+      '37',
+    ]);
   });
 
   it('reads everything about one work package', async () => {
@@ -488,6 +591,28 @@ describe('routes', () => {
 
     expect(body.assignees).toHaveLength(1);
     expect((await get('api/filter-options?project=web')).status).toBe(404);
+  });
+
+  it('tells how far the versions are, without the closed ones', async () => {
+    const { body } = await get('api/versions');
+
+    expect(body).toEqual([
+      {
+        id: 18,
+        name: '1.4',
+        open: 0,
+        closed: 0,
+        url: expect.stringMatching(/\/versions\/18$/),
+      },
+      {
+        id: 17,
+        name: '2.0',
+        sharedBy: 'Payments',
+        open: 3,
+        closed: 5,
+        url: expect.stringMatching(/\/versions\/17$/),
+      },
+    ]);
   });
 
   it('answers the same question from the cache', async () => {

@@ -19,6 +19,12 @@ export const EntityOpenProjectOverviewCard: () => JSX.Element;
 export const EntityOpenProjectSubprojectsCard: () => JSX.Element | null;
 
 // @public
+export const EntityOpenProjectTreeContent: () => JSX.Element;
+
+// @public
+export const EntityOpenProjectVersionsCard: () => JSX.Element;
+
+// @public
 export const hasOpenProjectSubprojects: (entity: Entity) => boolean;
 
 // @public
@@ -30,9 +36,18 @@ export function isOpenProjectAvailable(
 ): boolean;
 
 // @public
+export function isOpenProjectTreeAvailable(
+  entity: Entity,
+  context?: {
+    apis: ApiHolder;
+  },
+): boolean;
+
+// @public
 export const openProjectPlugin: BackstagePlugin<
   {
     entityContent: RouteRef<undefined>;
+    entityTree: RouteRef<undefined>;
   },
   {
     catalogIndex: ExternalRouteRef<undefined, true>;

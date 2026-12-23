@@ -14,13 +14,15 @@
  * limitations under the License.
  */
 
-import { NotFoundError } from '@backstage/errors';
+import { InputError, NotFoundError } from '@backstage/errors';
 import {
   type FilterOptions,
   halLink,
   halLinkId,
+  OpenProjectApiError,
   type OpenProjectFilter,
   type ProjectDto,
+  type VersionProgress,
   type WorkPackagePage,
   type WorkPackageSummary,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
@@ -31,7 +33,9 @@ import {
   readSavedQuery,
   type SavedQuery,
 } from './filters';
-import type { ListQuery } from './listQuery';
+import { ACCOUNT_REFUSED, OpenProjectUnavailableError } from './errors';
+import { inBatches } from './inBatches';
+import type { ListQuery, StatusFilter } from './listQuery';
 import type { OpenProjectSource } from './OpenProjectSource';
 import type { EntityScope } from './scope';
 
@@ -42,9 +46,30 @@ const uniqueById = <T extends { id: number }>(items: T[]): T[] => [
   ...new Map(items.map(item => [item.id, item])).values(),
 ];
 
+/**
+ * `null` where OpenProject refuses something of one project: the bot has no
+ * right to it there, or the project does not use work packages.
+ */
+async function unlessRefused<T>(answer: Promise<T>): Promise<T | null> {
+  try {
+    return await answer;
+  } catch (error) {
+    if (error instanceof OpenProjectApiError && error.statusCode === 403) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 /** Reads the lists of work packages. */
 export class WorkPackageReader {
-  constructor(private readonly source: OpenProjectSource) {}
+  constructor(
+    private readonly source: OpenProjectSource,
+    private readonly options: {
+      /** A node of the project tree with more projects has no list. */
+      maxProjectsPerQuery: number;
+    },
+  ) {}
 
   async getSummary(
     scope: EntityScope,
@@ -153,8 +178,8 @@ export class WorkPackageReader {
       this.getProjects(scope, query),
       this.source.getStatuses(),
     ]);
-    const perProject = await Promise.all(
-      projects.map(project => this.getProjectOptions(project)),
+    const perProject = await this.readEach(projects, project =>
+      this.getProjectOptions(project),
     );
     return {
       statuses,
@@ -168,12 +193,76 @@ export class WorkPackageReader {
     };
   }
 
+  /** The versions that are not closed, with the numbers of the list. */
+  async getVersions(
+    scope: EntityScope,
+    query: ListQuery,
+  ): Promise<VersionProgress[]> {
+    const { projects, statuses, saved } = await this.prepare(scope, query);
+    const perProject = await this.readEach(projects, project =>
+      this.getVersionsOf(project),
+    );
+    const versions = uniqueById(perProject.flat()).filter(
+      ({ isClosed }) => !isClosed,
+    );
+    if (versions.length === 0) return [];
+
+    const countByVersion = async (status: StatusFilter) => {
+      const filters = buildFilters({
+        projectIds: projects.map(({ id }) => id),
+        query: { ...query, status },
+        saved,
+        statuses,
+      });
+      const page =
+        filters &&
+        (await this.source.client.listWorkPackages({
+          filters,
+          groupBy: 'version',
+          includeSubprojects: false,
+          pageSize: 0,
+        }));
+      return new Map(
+        page?.groups?.map(group => [
+          halLinkId(group._links.valueLink?.[0]),
+          group.count,
+        ]),
+      );
+    };
+    return this.source.cached(
+      await this.listKey('versions', projects, scope, query),
+      async () => {
+        const [open, closed] = await Promise.all([
+          countByVersion('open'),
+          countByVersion('closed'),
+        ]);
+        return versions.sort(byName).map(({ id, name, sharedBy }) => ({
+          id,
+          name,
+          sharedBy,
+          open: open.get(id) ?? 0,
+          closed: closed.get(id) ?? 0,
+          url: `${this.source.instance.baseUrl}/versions/${id}`,
+        }));
+      },
+    );
+  }
+
   /** The projects of the scope, or the one of them that the query names. */
   private async getProjects(
     scope: EntityScope,
     { project }: ListQuery,
   ): Promise<ProjectDto[]> {
-    if (project === undefined) return this.source.getProjectsOf(scope);
+    if (project === undefined) {
+      const projects = await this.source.getProjectsOf(scope);
+      const { maxProjectsPerQuery: max } = this.options;
+      if (scope.isTree && projects.length > max) {
+        throw new InputError(
+          `This part of the tree has more than ${max} projects, which is too many for a list`,
+        );
+      }
+      return projects;
+    }
     if (!scope.projects.includes(project)) {
       throw new NotFoundError(
         `Project '${project}' does not belong to the entity`,
@@ -202,32 +291,73 @@ export class WorkPackageReader {
     );
   }
 
+  /**
+   * Reads something of each project. The ones where OpenProject refuses it
+   * are left out, unless it is all of them.
+   */
+  private async readEach<T>(
+    projects: ProjectDto[],
+    read: (project: ProjectDto) => Promise<T | null>,
+  ): Promise<T[]> {
+    // A few at a time, because a tree can have many projects.
+    const results = await inBatches(projects, 5, read);
+    const found = results.flatMap(result => (result === null ? [] : [result]));
+    if (projects.length > 0 && found.length === 0) {
+      const names = projects.map(({ identifier }) => identifier).join(', ');
+      this.source.logger.error(
+        `OpenProject shows the bot no work packages of ${names}; does its role allow it, and is the module turned on?`,
+      );
+      throw new OpenProjectUnavailableError(ACCOUNT_REFUSED);
+    }
+    return found;
+  }
+
   private async getProjectOptions(
     project: ProjectDto,
-  ): Promise<Omit<FilterOptions, 'statuses'>> {
+  ): Promise<Omit<FilterOptions, 'statuses'> | null> {
     return this.source.cached(
       `options:${await this.source.versionedId(project.id)}`,
       async () => {
         const [types, assignees, versions] = await Promise.all([
-          this.source.client.listTypes(project.id),
-          this.source.client.listAvailableAssignees(project.id),
-          this.source.client.listVersions(project.id),
+          unlessRefused(this.source.client.listTypes(project.id)),
+          unlessRefused(this.source.client.listAvailableAssignees(project.id)),
+          this.getVersionsOf(project),
         ]);
+        if (!types || !versions) return null;
         return {
           types: types.map(({ id, name }) => ({ id, name })),
-          assignees: assignees.map(toPrincipalDto),
-          versions: versions.map(version => {
-            const definedBy = halLink(version, 'definingProject');
-            return {
-              id: version.id,
-              name: version.name,
-              sharedBy:
-                halLinkId(definedBy) === project.id
-                  ? undefined
-                  : definedBy?.title,
-            };
-          }),
+          // Needs more than reading: the permission to add work packages.
+          assignees: (assignees ?? []).map(toPrincipalDto),
+          versions: versions.map(({ id, name, sharedBy }) => ({
+            id,
+            name,
+            sharedBy,
+          })),
         };
+      },
+    );
+  }
+
+  private async getVersionsOf(project: ProjectDto) {
+    return this.source.cached(
+      `project-versions:${await this.source.versionedId(project.id)}`,
+      async () => {
+        const versions = await unlessRefused(
+          this.source.client.listVersions(project.id),
+        );
+        if (!versions) return null;
+        return versions.map(version => {
+          const definedBy = halLink(version, 'definingProject');
+          return {
+            id: version.id,
+            name: version.name,
+            isClosed: version.status === 'closed',
+            sharedBy:
+              halLinkId(definedBy) === project.id
+                ? undefined
+                : definedBy?.title,
+          };
+        });
       },
     );
   }

@@ -22,9 +22,12 @@
 
 export { hasOpenProjectSubprojects } from './hasOpenProjectSubprojects';
 export { isOpenProjectAvailable } from './isOpenProjectAvailable';
+export { isOpenProjectTreeAvailable } from './isOpenProjectTreeAvailable';
 export {
   EntityOpenProjectContent,
   EntityOpenProjectOverviewCard,
   EntityOpenProjectSubprojectsCard,
+  EntityOpenProjectTreeContent,
+  EntityOpenProjectVersionsCard,
   openProjectPlugin,
 } from './plugin';

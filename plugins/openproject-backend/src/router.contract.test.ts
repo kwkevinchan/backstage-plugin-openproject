@@ -19,6 +19,8 @@ import { mockCredentials } from '@backstage/backend-test-utils';
 import type {
   ActivityPage,
   FilterOptions,
+  ProjectTreeNode,
+  VersionProgress,
   WorkPackageDetail,
   WorkPackagePage,
   WorkPackageSummary,
@@ -95,6 +97,7 @@ describeWithServer('routes with an OpenProject server', () => {
           },
         },
         annotated('suite', 'payment-api,payment-web'),
+        annotated('public', 'payment-api,marketing'),
         annotated('query', 'payment-api', {
           'openproject.org/query-id': String(query.id),
         }),
@@ -110,6 +113,15 @@ describeWithServer('routes with an OpenProject server', () => {
     const options = await get<FilterOptions>('suite/filter-options');
     return options[kind].find(item => item.name === name)!.id;
   };
+
+  it('offers the filters of a project that the bot can only read', async () => {
+    const { assignees } = await get<FilterOptions>('api/filter-options');
+
+    // The bot is not a member of the second project, which is public.
+    const options = await get<FilterOptions>('public/filter-options');
+    expect(assignees).not.toHaveLength(0);
+    expect(options.assignees).toEqual(assignees);
+  });
 
   it('counts the same as OpenProject', async () => {
     const summary = await get<WorkPackageSummary>('api/summary');
@@ -362,6 +374,52 @@ describeWithServer('routes with an OpenProject server', () => {
     );
   });
 
+  it('adds up the project tree like the lists', async () => {
+    const tree = await get<ProjectTreeNode>('parent/tree');
+
+    expect(tree.children.map(({ title }) => title)).toEqual(['Payments']);
+    expect(tree.children[0].children.map(({ title }) => title)).toEqual([
+      'Payment API',
+      'Payment web',
+    ]);
+    const check = async (node: ProjectTreeNode): Promise<void> => {
+      const list = (filter: string) =>
+        get<WorkPackagePage>(
+          `parent/work-packages?tree=true&node=${encodeURIComponent(
+            node.id,
+          )}${filter}`,
+        );
+      expect(node.open).toBeGreaterThan(0);
+      expect((await list('')).total).toBe(node.open);
+      expect((await list('&overdue=true')).total).toBe(node.overdue);
+      for (const child of node.children) await check(child);
+    };
+    await check(tree);
+  });
+
+  it('counts the versions like the list with the same filter', async () => {
+    const versions = await get<VersionProgress[]>('api/versions');
+
+    // 1.3 is closed.
+    expect(versions).toMatchObject([
+      { name: '1.4' },
+      { name: '2.0', sharedBy: 'Payments' },
+    ]);
+    for (const { id, open, closed } of versions) {
+      const total = async (status: string) =>
+        (
+          await get<WorkPackagePage>(
+            `api/work-packages?version=${id}&status=${status}`,
+          )
+        ).total;
+      expect(open + closed).toBeGreaterThan(0);
+      expect([open, closed]).toEqual([
+        await total('open'),
+        await total('closed'),
+      ]);
+    }
+  });
+
   describe('writes', () => {
     const post = (path: string, body: object) =>
       request(server)
@@ -488,3 +546,36 @@ describeWithServer('routes with an OpenProject server', () => {
     });
   });
 });
+
+describeWithServer(
+  'an archived project, with an administrator as the bot',
+  () => {
+    let server: Server;
+
+    beforeAll(async () => {
+      const backend = await startOpenProjectBackend({
+        instance: { baseUrl: baseUrl!, token: 'local-development-admin-token' },
+        entities: [
+          projectResource('payment-api', 'old-shop'),
+          projectResource('old-shop'),
+        ],
+      });
+      server = backend.server as unknown as Server;
+    });
+
+    it.each([
+      'work-packages?includeSubprojects=true',
+      'summary?includeSubprojects=true',
+      'filter-options?includeSubprojects=true',
+      'versions?includeSubprojects=true',
+      'tree',
+      'work-packages?tree=true',
+    ])('does not break %s of the project above', async path => {
+      const { status } = await request(server)
+        .get(`/api/openproject/entity/resource/default/payment-api/${path}`)
+        .set('authorization', mockCredentials.user.header());
+
+      expect(status).toBe(200);
+    });
+  },
+);

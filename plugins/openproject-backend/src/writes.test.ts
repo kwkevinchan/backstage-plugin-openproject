@@ -41,7 +41,7 @@ const PROJECTS = [
   { id: 37, identifier: 'api', name: 'API' },
   { id: 38, identifier: 'web', name: 'Web' },
   { id: 39, identifier: 'other', name: 'Other' },
-].map(project => ({ _type: 'Project', _links: {}, ...project }));
+].map(project => ({ _type: 'Project', active: true, _links: {}, ...project }));
 const STATUSES = [
   { id: 1, name: 'New', isClosed: false },
   { id: 7, name: 'In progress', isClosed: false },
@@ -103,6 +103,7 @@ describe('writes', () => {
         path.startsWith(`/workspaces/${id}/`) ||
         path === `/workspaces/${identifier}`,
     );
+    if (path === '/projects') return collection(PROJECTS);
     if (method === 'POST' && path.endsWith('/form')) {
       return {
         _embedded: {

@@ -23,6 +23,7 @@ import { RouteRef } from '@backstage/frontend-plugin-api';
 const _default: OverridableFrontendPlugin<
   {
     entityContent: RouteRef<undefined>;
+    entityTree: RouteRef<undefined>;
   },
   {
     catalogIndex: ExternalRouteRef<undefined>;
@@ -125,6 +126,47 @@ const _default: OverridableFrontendPlugin<
         type?: EntityCardType;
       };
     }>;
+    'entity-card:openproject/versions': OverridableExtensionDefinition<{
+      config: {
+        filter: string | FilterPredicate | undefined;
+        type: 'content' | 'info' | undefined;
+      };
+      configInput: {
+        filter?: string | FilterPredicate | undefined;
+        type?: 'content' | 'info' | undefined | undefined;
+      };
+      output:
+        | ExtensionDataRef<JSX_2.Element, 'core.reactElement', {}>
+        | ExtensionDataRef<
+            (entity: Entity) => boolean,
+            'catalog.entity-filter-function',
+            {
+              optional: true;
+            }
+          >
+        | ExtensionDataRef<
+            string,
+            'catalog.entity-filter-expression',
+            {
+              optional: true;
+            }
+          >
+        | ExtensionDataRef<
+            EntityCardType,
+            'catalog.entity-card-type',
+            {
+              optional: true;
+            }
+          >;
+      inputs: {};
+      kind: 'entity-card';
+      name: 'versions';
+      params: {
+        loader: () => Promise<JSX.Element>;
+        filter?: string | FilterPredicate | ((entity: Entity) => boolean);
+        type?: EntityCardType;
+      };
+    }>;
     'entity-content:openproject': OverridableExtensionDefinition<{
       config: {
         path: string | undefined;
@@ -182,6 +224,85 @@ const _default: OverridableFrontendPlugin<
       inputs: {};
       kind: 'entity-content';
       name: undefined;
+      params: {
+        defaultPath?: [Error: `Use the 'path' param instead`];
+        path: string;
+        defaultTitle?: [Error: `Use the 'title' param instead`];
+        title: string;
+        defaultGroup?: [Error: `Use the 'group' param instead`];
+        group?:
+          | (
+              | 'development'
+              | 'deployment'
+              | 'overview'
+              | 'documentation'
+              | 'operation'
+              | 'observability'
+            )
+          | (string & {});
+        icon?: string | ReactElement;
+        loader: () => Promise<JSX.Element>;
+        routeRef?: RouteRef;
+        filter?: string | FilterPredicate | ((entity: Entity) => boolean);
+      };
+    }>;
+    'entity-content:openproject/tree': OverridableExtensionDefinition<{
+      config: {
+        path: string | undefined;
+        title: string | undefined;
+        filter: string | FilterPredicate | undefined;
+        group: string | false | undefined;
+        icon: string | undefined;
+      };
+      configInput: {
+        path?: string | undefined | undefined;
+        title?: string | undefined | undefined;
+        filter?: string | FilterPredicate | undefined;
+        group?: string | false | undefined | undefined;
+        icon?: string | undefined | undefined;
+      };
+      output:
+        | ExtensionDataRef<JSX_2.Element, 'core.reactElement', {}>
+        | ExtensionDataRef<string, 'core.routing.path', {}>
+        | ExtensionDataRef<
+            RouteRef<AnyRouteRefParams>,
+            'core.routing.ref',
+            {
+              optional: true;
+            }
+          >
+        | ExtensionDataRef<
+            (entity: Entity) => boolean,
+            'catalog.entity-filter-function',
+            {
+              optional: true;
+            }
+          >
+        | ExtensionDataRef<
+            string,
+            'catalog.entity-filter-expression',
+            {
+              optional: true;
+            }
+          >
+        | ExtensionDataRef<string, 'catalog.entity-content-title', {}>
+        | ExtensionDataRef<
+            string,
+            'catalog.entity-content-group',
+            {
+              optional: true;
+            }
+          >
+        | ExtensionDataRef<
+            string | ReactElement<any, string | JSXElementConstructor<any>>,
+            'catalog.entity-content-icon',
+            {
+              optional: true;
+            }
+          >;
+      inputs: {};
+      kind: 'entity-content';
+      name: 'tree';
       params: {
         defaultPath?: [Error: `Use the 'path' param instead`];
         path: string;

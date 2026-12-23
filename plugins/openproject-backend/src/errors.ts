@@ -24,6 +24,8 @@ import {
 } from '@backstage/errors';
 import { OpenProjectApiError } from '@kwkevinchan/backstage-plugin-openproject-common';
 
+export const ACCOUNT_REFUSED = 'OpenProject refused the account of Backstage';
+
 /** OpenProject did not give a usable answer. The caller gets a 502. */
 export class OpenProjectUnavailableError extends CustomErrorBase {
   name = 'OpenProjectUnavailableError' as const;
@@ -63,7 +65,12 @@ export function toUpstreamError(
   },
 ): Error {
   // From a request within this one, and logged there.
-  if (error instanceof OpenProjectUnavailableError) return error;
+  if (
+    error instanceof OpenProjectUnavailableError ||
+    error instanceof NotFoundError
+  ) {
+    return error;
+  }
 
   const status =
     error instanceof OpenProjectApiError ? error.statusCode : undefined;
@@ -77,7 +84,7 @@ export function toUpstreamError(
 
   const message =
     status === 401 || status === 403
-      ? 'OpenProject refused the account of Backstage'
+      ? ACCOUNT_REFUSED
       : options.unusable ?? 'OpenProject could not be read';
   options.logger.error(message, toError(error));
   return new OpenProjectUnavailableError(message);

@@ -28,14 +28,15 @@ import { HtmlContent } from './HtmlContent';
 export function ActivityList(props: {
   entity: Entity;
   item: WorkPackageDto;
+  isTree: boolean;
   /** Another number reads the list again. */
   revision: number;
 }) {
-  const { entity, item, revision } = props;
+  const { entity, item, isTree, revision } = props;
   const api = useApi(openProjectApiRef);
   const { value, loading, error } = useAsync(
-    () => api.getActivities(entity, item.id),
-    [api, entity, item.id, revision],
+    () => api.getActivities(entity, item.id, { tree: isTree }),
+    [api, entity, item.id, isTree, revision],
   );
 
   if (loading && !value) return <Skeleton width="100%" height={80} />;

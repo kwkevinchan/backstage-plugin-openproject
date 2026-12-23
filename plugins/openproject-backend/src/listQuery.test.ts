@@ -24,6 +24,7 @@ describe('parseListQuery', () => {
       version: [],
       overdue: false,
       includeSubprojects: false,
+      tree: false,
       offset: 1,
     });
   });
@@ -51,6 +52,7 @@ describe('parseListQuery', () => {
       overdue: true,
       project: 'payment-api',
       includeSubprojects: true,
+      tree: false,
       offset: 3,
       pageSize: 50,
     });

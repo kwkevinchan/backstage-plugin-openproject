@@ -35,6 +35,10 @@ export interface ListQuery {
   project?: string;
   /** Extends the scope to the projects below, as the catalog knows them. */
   includeSubprojects: boolean;
+  /** Takes the project tree as the scope. */
+  tree: boolean;
+  /** A node of the tree, to limit the scope to it and what is below. */
+  node?: string;
   /** Page number, starts at 1. */
   offset: number;
   pageSize?: number;
@@ -67,6 +71,8 @@ const schema = z.object({
   overdue: flag,
   project: z.string().min(1).optional(),
   includeSubprojects: flag,
+  tree: flag,
+  node: z.string().min(1).optional(),
   offset: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).optional(),
 });

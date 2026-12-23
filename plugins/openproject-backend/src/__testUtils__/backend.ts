@@ -79,6 +79,7 @@ export async function startOpenProjectBackend(options: {
   instance: JsonObject;
   entities: Entity[];
   write?: JsonObject;
+  tree?: JsonObject;
   /** Receives the actions of the plugin. */
   actions?: ActionsRegistryService;
   /** Receives the events of the plugin. */
@@ -115,6 +116,7 @@ export async function startOpenProjectBackend(options: {
           openproject: {
             instances: [options.instance],
             ...(options.write && { write: options.write }),
+            ...(options.tree && { tree: options.tree }),
           },
         },
       }),

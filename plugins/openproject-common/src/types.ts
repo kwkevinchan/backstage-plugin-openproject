@@ -237,6 +237,46 @@ export interface WorkPackageSummary {
 }
 
 /**
+ * How far a version is.
+ *
+ * @public
+ */
+export interface VersionProgress {
+  id: number;
+  name: string;
+  /** Name of the project that shares the version with this one. */
+  sharedBy?: string;
+  /** Number of open work packages. */
+  open: number;
+  /** Number of closed work packages. */
+  closed: number;
+  /** The version in OpenProject. */
+  url: string;
+}
+
+/**
+ * A catalog entity or an OpenProject project in the tree of an entity.
+ *
+ * @public
+ */
+export interface ProjectTreeNode {
+  /** Unique in the tree. The lists take it as the parameter `node`. */
+  id: string;
+  title: string;
+  /** Missing for a project that is not in the catalog. */
+  entityRef?: string;
+  /** Missing for an entity. */
+  project?: ProjectDto;
+  /** Open work packages of this node and of everything below. */
+  open: number;
+  /** Those of them with a due date in the past. */
+  overdue: number;
+  /** There are too many projects for a list of work packages. */
+  numbersOnly: boolean;
+  children: ProjectTreeNode[];
+}
+
+/**
  * The values to filter work packages by.
  *
  * @public

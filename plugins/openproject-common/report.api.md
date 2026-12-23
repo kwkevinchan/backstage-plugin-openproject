@@ -493,6 +493,20 @@ export interface ProjectDto {
 }
 
 // @public
+export interface ProjectTreeNode {
+  // (undocumented)
+  children: ProjectTreeNode[];
+  entityRef?: string;
+  id: string;
+  numbersOnly: boolean;
+  open: number;
+  overdue: number;
+  project?: ProjectDto;
+  // (undocumented)
+  title: string;
+}
+
+// @public
 export function readOpenProjectConfig(rootConfig: Config): OpenProjectConfig;
 
 // @public
@@ -524,6 +538,18 @@ export interface UpdateStatusResult {
   id: number;
   // (undocumented)
   status: string;
+}
+
+// @public
+export interface VersionProgress {
+  closed: number;
+  // (undocumented)
+  id: number;
+  // (undocumented)
+  name: string;
+  open: number;
+  sharedBy?: string;
+  url: string;
 }
 
 // @public

@@ -20,6 +20,7 @@ import {
   createApi,
   pageOf,
   renderOnEntity,
+  options,
   workPackage,
 } from '../__testUtils__/render';
 import { WorkPackagesContent } from './WorkPackagesContent';
@@ -136,6 +137,73 @@ describe('WorkPackagesContent', () => {
     await waitFor(() =>
       expect(lastQuery(api)).toBe('type=7&offset=1&pageSize=20'),
     );
+  });
+
+  it('shows a version filter that is not among the options, and lets it be taken off', async () => {
+    const api = createApi();
+    await renderOnEntity(WorkPackagesContent, api, { address: '/?version=99' });
+    await row(/Add the refund endpoint/);
+    expect(lastQuery(api)).toBe('version=99&offset=1&pageSize=20');
+
+    const version = screen.getByRole('button', { name: /Version/ });
+    await waitFor(() =>
+      expect(version).toHaveTextContent('#99 (not in these projects)'),
+    );
+
+    await userEvent.click(version);
+    const stale = await screen.findByRole('option', {
+      name: '#99 (not in these projects)',
+    });
+    expect(stale).toHaveAttribute('aria-selected', 'true');
+    expect(
+      screen.getByRole('option', { name: '2.0 (Payments)' }),
+    ).toBeInTheDocument();
+    await userEvent.click(stale);
+
+    await waitFor(() => expect(lastQuery(api)).toBe('offset=1&pageSize=20'));
+    expect(screen.getByTestId('address')).toHaveTextContent(/^\/$/);
+  });
+
+  it.each([
+    ['Type', 'type', '#5 (not in these projects)'],
+    ['Assignee', 'assignee', '#5 (not in these projects)'],
+  ])(
+    'shows a %s filter that is not among the options, and lets it be taken off',
+    async (label, name, text) => {
+      const api = createApi();
+      await renderOnEntity(WorkPackagesContent, api, {
+        address: `/?${name}=5`,
+      });
+      await row(/Add the refund endpoint/);
+
+      const button = screen.getByRole('button', { name: new RegExp(label) });
+      await waitFor(() => expect(button).toHaveTextContent(text));
+
+      await userEvent.click(button);
+      await userEvent.click(await screen.findByRole('option', { name: text }));
+
+      await waitFor(() => expect(lastQuery(api)).toBe('offset=1&pageSize=20'));
+    },
+  );
+
+  it('lets a stale version be taken off when there are no versions at all', async () => {
+    const api = createApi();
+    api.getFilterOptions.mockResolvedValue({ ...options, versions: [] });
+    await renderOnEntity(WorkPackagesContent, api, { address: '/?version=99' });
+    await row(/Add the refund endpoint/);
+
+    const version = screen.getByRole('button', { name: /Version/ });
+    await waitFor(() =>
+      expect(version).toHaveTextContent('#99 (not in these projects)'),
+    );
+    await userEvent.click(version);
+    await userEvent.click(
+      await screen.findByRole('option', {
+        name: '#99 (not in these projects)',
+      }),
+    );
+
+    await waitFor(() => expect(lastQuery(api)).toBe('offset=1&pageSize=20'));
   });
 
   it('adds the subprojects, their filters and a column for the project', async () => {

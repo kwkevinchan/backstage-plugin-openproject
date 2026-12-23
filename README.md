@@ -20,13 +20,10 @@ Backstage plugins that bring [OpenProject](https://www.openproject.org/) work pa
 - Opens a work package next to the table, with its description, latest activity, parent, children and relations. The address of the page leads to the same work package.
 - Finds work packages in the search of Backstage, by number or subject.
 - Imports the projects of OpenProject into the catalog as Resources, with their subprojects and with the entities that name them. The page of a project shows the numbers of its subprojects.
+- Shows the open versions of a project with their progress.
+- Shows the tree of projects below any entity, such as a system or the group of a department, with the numbers of each part and the work packages of the part that is chosen.
 - Creates work packages, adds comments and changes the status from the page of an entity, when this is turned on.
 - Offers actions to read and change work packages to other Backstage plugins and AI agents.
-
-## Planned features
-
-- Browse the project tree under any entity.
-- Search collator for work packages.
 
 The plugins use one OpenProject API token on the backend. What a user can see in Backstage follows their read access to the catalog entity.
 
@@ -149,6 +146,25 @@ Redis. Without one they keep their answers until the time in the cache ends.
 OpenProject sends nothing when something is deleted. The schedule of the
 import and the time in the cache take care of that.
 
+### Project tree
+
+The tab _Project tree_ starts at the entity. It follows the relations of the
+catalog to other entities, and shows the projects that all of them name, with
+the subprojects. Each one appears once. The user sees only what they can read
+in the catalog.
+
+```yaml
+openproject:
+  tree:
+    # Kinds that get the tab without having the annotation themselves
+    showOn:
+      - kind: Group
+      - kind: System
+    relations: [hasPart, hasSubcomponent, ownerOf] # default
+    maxDepth: 3 # how many relations to follow in a row
+    maxProjectsPerQuery: 50 # more projects than this: numbers, but no list
+```
+
 ### Changing work packages
 
 Changes are off by default:
@@ -161,7 +177,7 @@ openproject:
 ```
 
 A user can change the work packages of every entity that they can read in the
-catalog. OpenProject has no way to create a work package for somebody else, so
+catalog, and of its project tree. OpenProject has no way to create a work package for somebody else, so
 the bot account is the author of everything. To keep track of the person, the
 plugin
 
@@ -232,8 +248,9 @@ backend.add(
 ```
 
 In an app with the new frontend system, add
-`@kwkevinchan/backstage-plugin-openproject/alpha` to the features. The card
-and the tab appear on every entity with the annotation.
+`@kwkevinchan/backstage-plugin-openproject/alpha` to the features. The cards
+and the tabs appear on every entity with the annotation, and the project tree
+also on the kinds in `openproject.tree.showOn`.
 
 In an app with the legacy frontend system, add both to the entity page. The
 numbers on the card lead to the tab.
@@ -242,6 +259,7 @@ numbers on the card lead to the tab.
 <EntitySwitch>
   <EntitySwitch.Case if={isOpenProjectAvailable}>
     <EntityOpenProjectOverviewCard />
+    <EntityOpenProjectVersionsCard />
   </EntitySwitch.Case>
 </EntitySwitch>
 
@@ -258,6 +276,14 @@ numbers on the card lead to the tab.
   if={isOpenProjectAvailable}
 >
   <EntityOpenProjectContent />
+</EntityLayout.Route>
+<EntityLayout.Route
+  path="/openproject-tree"
+  title="Project tree"
+  // The same kinds as in openproject.tree.showOn
+  if={entity => entity.kind === 'Group' || isOpenProjectTreeAvailable(entity)}
+>
+  <EntityOpenProjectTreeContent />
 </EntityLayout.Route>
 ```
 
@@ -282,7 +308,8 @@ createApiFactory(
    spent time_, and add the bot with this role to **every** project that
    Backstage may show. OpenProject does not pass memberships on to
    subprojects. Without _View spent time_, the plugin leaves the time spent
-   out.
+   out. The filter for the assignee offers nobody until the role also has _Add
+   work packages_.
 3. To change work packages, add the permissions _Add work packages_, _Edit
    work packages_ and _Add comments_ to this role, and give the role a
    workflow for every type: it decides which status can follow which. For the
