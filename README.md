@@ -233,6 +233,19 @@ new service, and creates a first work package. `create-work-package` finds the
 project through the entity, so it comes after `catalog:register`, and after a
 `debug:wait` of some seconds for the catalog to process the entity.
 
+For your own copy, change two things in the template: `allowedHosts` of the
+`RepoUrlPicker` lists the hosts that the form offers and has to match your
+`integrations`, and `parent` is the identifier of the project above the new
+one. A host other than GitHub also needs another `publish` step.
+
+When an action refuses a step, for example because the identifier is taken,
+the page of the task shows only `Request failed with 400 Bad Request`. The log
+of the backend has the reason:
+
+```text
+Action 'create-project' failed: Identifier has already been taken.
+```
+
 ### Search
 
 The search module indexes the number, subject, type and status of the work

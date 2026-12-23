@@ -16,7 +16,7 @@
 
 import type { Server } from 'node:http';
 import type { BackstageCredentials } from '@backstage/backend-plugin-api';
-import { mockCredentials } from '@backstage/backend-test-utils';
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import {
   actionsRegistryServiceMock,
   type MockActionsRegistry,
@@ -181,6 +181,7 @@ describe('writes', () => {
   let baseUrl: string;
   let server: Server;
   let actions: MockActionsRegistry;
+  const actionsLogger = mockServices.logger.mock();
 
   const user = mockCredentials.user('user:default/dana');
   const stranger = mockCredentials.user('user:default/stranger');
@@ -189,7 +190,7 @@ describe('writes', () => {
   const start = async (write?: JsonObject) => {
     const annotated = (name: string, value: string): Entity =>
       component(name, { 'openproject.org/project': value });
-    actions = actionsRegistryServiceMock();
+    actions = actionsRegistryServiceMock({ logger: actionsLogger });
     const backend = await startOpenProjectBackend({
       instance: { baseUrl, token: 'bot-token' },
       entities: [
@@ -254,6 +255,7 @@ describe('writes', () => {
     fake.requests.length = 0;
     override = () => undefined;
     fake.noAnswer = undefined;
+    actionsLogger.warn.mockClear();
     await start({ enabled: true, allowedPlugins: ['temporal'] });
   });
 
@@ -675,6 +677,51 @@ describe('writes', () => {
       await expect(invoke('create-project', input, scaffolder)).rejects.toThrow(
         'Identifier has already been taken.',
       );
+    });
+  });
+
+  describe('the log', () => {
+    const refuse = (error: FakeError) => {
+      override = ({ method }) => (method === 'POST' ? error : undefined);
+    };
+    const createProject = () =>
+      invoke(
+        'create-project',
+        { name: 'Orders', identifier: 'orders' },
+        temporal,
+      );
+
+    it('says on one line why an action refused a call', async () => {
+      refuse(
+        new FakeError(
+          422,
+          violation('identifier', 'Identifier has\nalready been taken.'),
+        ),
+      );
+
+      await expect(createProject()).rejects.toThrow('Identifier has');
+      expect(actionsLogger.warn.mock.calls).toEqual([
+        ["Action 'create-project' failed: Identifier has already been taken."],
+      ]);
+    });
+
+    it('also has the reason of an action that reads', async () => {
+      await expect(invoke('get-work-package', { id: 94 })).rejects.toThrow();
+      expect(actionsLogger.warn).toHaveBeenCalledWith(
+        "Action 'get-work-package' failed: Work package #94 not found",
+      );
+    });
+
+    it('does not repeat a failure of OpenProject', async () => {
+      refuse(new FakeError(500, {}));
+
+      await expect(createProject()).rejects.toThrow('did not confirm');
+      expect(actionsLogger.warn).not.toHaveBeenCalled();
+    });
+
+    it('is quiet about a call that worked', async () => {
+      await createProject();
+      expect(actionsLogger.warn).not.toHaveBeenCalled();
     });
   });
 
