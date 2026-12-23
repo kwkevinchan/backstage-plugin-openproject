@@ -255,7 +255,12 @@ installed, the task page shows that reason directly (for example,
 Because the module registers the same four action IDs so Scaffolder prefers
 them over the generic action-service wrappers, Backstage logs a harmless
 `Template action with ID '…' has already been registered, skipping…` warning
-for each of the four IDs whenever the Scaffolder resolves actions for a step.
+for each of the four IDs whenever the Scaffolder resolves actions for a step,
+also for a step or a template that does not use OpenProject.
+
+With the module, templates can use the four actions even when
+`backend.actions.filter` excludes them or `pluginSources` leaves out
+`openproject`. `openproject.write` still decides whether they work.
 
 ### Search
 
