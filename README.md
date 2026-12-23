@@ -281,20 +281,17 @@ the default 3-second initial delay. The backend log line
 `Collected N work packages of M OpenProject projects for the search` shows how
 many work packages a run indexed.
 
-To add **OpenProject** to the Result Type filter on the search page:
+To add **OpenProject** to the Result Type filter on the search page, first
+install `@kwkevinchan/backstage-plugin-search-backend-module-openproject`. Then:
 
 - **New frontend system**: enable the extension in `app-config.yaml` (disabled
-  by default; requires installing
-  `@kwkevinchan/backstage-plugin-search-backend-module-openproject` first):
+  by default):
 
   ```yaml
   app:
     extensions:
       - search-filter-result-type:openproject
   ```
-
-  Until the OpenProject index is built, enabling this filter hides result counts
-  across all types; the counts return once work packages are indexed.
 
 - **Legacy frontend system**: add the entry to `types` in `SearchType.Accordion`
   on your `SearchPage`:
@@ -303,9 +300,12 @@ To add **OpenProject** to the Result Type filter on the search page:
   {
     value: 'openproject',
     name: 'OpenProject',
-    icon: <RiTaskLine />,
+    icon: <RiTaskLine />, // from @remixicon/react, or any other icon
   }
   ```
+
+In both, the filter hides the result counts of all types until the OpenProject
+index is built; the counts return once work packages are indexed.
 
 ## Installation
 
