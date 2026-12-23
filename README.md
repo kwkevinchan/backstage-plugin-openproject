@@ -335,7 +335,8 @@ createApiFactory(
    spent time_, and add the bot with this role to **every** project that
    Backstage may show. OpenProject does not pass memberships on to
    subprojects. Without _View spent time_, the plugin leaves the time spent
-   out.
+   out. The filter for the assignee offers nobody until the role also has _Add
+   work packages_.
 3. To change work packages, add the permissions _Add work packages_, _Edit
    work packages_ and _Add comments_ to this role, and give the role a
    workflow for every type: it decides which status can follow which. For the
