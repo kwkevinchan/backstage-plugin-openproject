@@ -127,6 +127,8 @@ function answer({ url }: FakeRequest): object | undefined {
       return project(37, 'api');
     case '/workspaces/web':
       return project(38, 'web');
+    case '/projects':
+      return collection([project(37, 'api'), project(38, 'web')]);
     case '/statuses':
       return collection([
         { id: 1, name: 'New', isClosed: false, color: '#1098AD' },
@@ -148,6 +150,7 @@ function answer({ url }: FakeRequest): object | undefined {
         {
           id: 17,
           name: '2.0',
+          status: 'open',
           _links: {
             definingProject: {
               href: '/api/v3/projects/36',
@@ -158,6 +161,13 @@ function answer({ url }: FakeRequest): object | undefined {
         {
           id: 18,
           name: '1.4',
+          status: 'locked',
+          _links: { definingProject: { href: '/api/v3/projects/37' } },
+        },
+        {
+          id: 16,
+          name: '1.3',
+          status: 'closed',
           _links: { definingProject: { href: '/api/v3/projects/37' } },
         },
       ]);
@@ -189,6 +199,19 @@ function answer({ url }: FakeRequest): object | undefined {
             _links: { status: { href: '/api/v3/statuses/1', title: 'New' } },
           },
         ]);
+      }
+      if (url.searchParams.get('groupBy') === 'version') {
+        const isClosed = url.searchParams.get('filters')!.includes('["12"]');
+        return collection([], {
+          groups: [
+            {
+              value: '2.0',
+              count: isClosed ? 5 : 3,
+              _links: { valueLink: [{ href: '/api/v3/versions/17' }] },
+            },
+            { value: null, count: 9, _links: { valueLink: [] } },
+          ],
+        });
       }
       if (url.searchParams.get('groupBy') === 'status') {
         const group = (id: number, count: number) => ({
@@ -401,6 +424,7 @@ describe('routes', () => {
         { kind: 'group', id: 8, name: 'Platform team' },
       ],
       versions: [
+        { id: 16, name: '1.3' },
         { id: 18, name: '1.4' },
         { id: 17, name: '2.0', sharedBy: 'Payments' },
       ],
@@ -488,6 +512,28 @@ describe('routes', () => {
 
     expect(body.assignees).toHaveLength(1);
     expect((await get('api/filter-options?project=web')).status).toBe(404);
+  });
+
+  it('tells how far the versions are, without the closed ones', async () => {
+    const { body } = await get('api/versions');
+
+    expect(body).toEqual([
+      {
+        id: 18,
+        name: '1.4',
+        open: 0,
+        closed: 0,
+        url: expect.stringMatching(/\/versions\/18$/),
+      },
+      {
+        id: 17,
+        name: '2.0',
+        sharedBy: 'Payments',
+        open: 3,
+        closed: 5,
+        url: expect.stringMatching(/\/versions\/17$/),
+      },
+    ]);
   });
 
   it('answers the same question from the cache', async () => {

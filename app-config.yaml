@@ -64,3 +64,6 @@ openproject:
       webhookSecret: ${OPENPROJECT_WEBHOOK_SECRET:-local-development-webhook-secret}
   write:
     enabled: true
+  tree:
+    showOn:
+      - kind: Group

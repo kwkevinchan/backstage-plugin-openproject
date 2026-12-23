@@ -51,7 +51,7 @@ describe('list state', () => {
   });
 
   it('asks the backend for a page', () => {
-    expect(toBackendQuery(read('status=1,7&page=2')).toString()).toBe(
+    expect(toBackendQuery(read('status=1,7&page=2'), {}).toString()).toBe(
       'status=1%2C7&offset=2&pageSize=20',
     );
   });

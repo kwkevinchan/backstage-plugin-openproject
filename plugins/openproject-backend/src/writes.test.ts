@@ -103,6 +103,7 @@ describe('writes', () => {
         path.startsWith(`/workspaces/${id}/`) ||
         path === `/workspaces/${identifier}`,
     );
+    if (path === '/projects') return collection(PROJECTS);
     if (method === 'POST' && path.endsWith('/form')) {
       return {
         _embedded: {

@@ -19,6 +19,8 @@ import { mockCredentials } from '@backstage/backend-test-utils';
 import type {
   ActivityPage,
   FilterOptions,
+  ProjectTreeNode,
+  VersionProgress,
   WorkPackageDetail,
   WorkPackagePage,
   WorkPackageSummary,
@@ -360,6 +362,52 @@ describeWithServer('routes with an OpenProject server', () => {
         expect(await statusOf(`suite/work-packages/999999${suffix}`)).toBe(404);
       },
     );
+  });
+
+  it('adds up the project tree like the lists', async () => {
+    const tree = await get<ProjectTreeNode>('parent/tree');
+
+    expect(tree.children.map(({ title }) => title)).toEqual(['Payments']);
+    expect(tree.children[0].children.map(({ title }) => title)).toEqual([
+      'Payment API',
+      'Payment web',
+    ]);
+    const check = async (node: ProjectTreeNode): Promise<void> => {
+      const list = (filter: string) =>
+        get<WorkPackagePage>(
+          `parent/work-packages?tree=true&node=${encodeURIComponent(
+            node.id,
+          )}${filter}`,
+        );
+      expect(node.open).toBeGreaterThan(0);
+      expect((await list('')).total).toBe(node.open);
+      expect((await list('&overdue=true')).total).toBe(node.overdue);
+      for (const child of node.children) await check(child);
+    };
+    await check(tree);
+  });
+
+  it('counts the versions like the list with the same filter', async () => {
+    const versions = await get<VersionProgress[]>('api/versions');
+
+    // 1.3 is closed.
+    expect(versions).toMatchObject([
+      { name: '1.4' },
+      { name: '2.0', sharedBy: 'Payments' },
+    ]);
+    for (const { id, open, closed } of versions) {
+      const total = async (status: string) =>
+        (
+          await get<WorkPackagePage>(
+            `api/work-packages?version=${id}&status=${status}`,
+          )
+        ).total;
+      expect(open + closed).toBeGreaterThan(0);
+      expect([open, closed]).toEqual([
+        await total('open'),
+        await total('closed'),
+      ]);
+    }
   });
 
   describe('writes', () => {

@@ -18,6 +18,7 @@ import type { HttpAuthService } from '@backstage/backend-plugin-api';
 import express, { type Request, type Router } from 'express';
 import PromiseRouter from 'express-promise-router';
 import { parseId, parseListQuery } from './listQuery';
+import type { ProjectTreeReader } from './ProjectTreeReader';
 import type { EntityScope, EntityScopeReader } from './scope';
 import {
   addCommentSchema,
@@ -37,10 +38,11 @@ export async function createRouter(options: {
   scopes: EntityScopeReader;
   workPackages: WorkPackageReader;
   details: WorkPackageDetailReader;
+  trees: ProjectTreeReader;
   /** Without it the routes that change something do not exist. */
   writes?: WorkPackageWrites;
 }): Promise<Router> {
-  const { httpAuth, scopes, workPackages, details, writes } = options;
+  const { httpAuth, scopes, workPackages, details, trees, writes } = options;
   const router = PromiseRouter();
   router.use(express.json());
 
@@ -56,13 +58,29 @@ export async function createRouter(options: {
       extent,
     );
   };
+  const treeScopeOf = async (
+    req: Request,
+    node?: string,
+  ): Promise<EntityScope> => {
+    const { kind, namespace, name } = req.params;
+    return scopes.readTreeScope(
+      { kind, namespace, name },
+      await httpAuth.credentials(req),
+      node,
+    );
+  };
   const listScopeOf = async (req: Request) => {
     const query = parseListQuery(req.query);
-    return { query, scope: await scopeOf(req, query) };
+    const scope = query.tree
+      ? await treeScopeOf(req, query.node)
+      : await scopeOf(req, query);
+    return { query, scope };
   };
   // One work package opens from a list with and without the subprojects.
   const detailScopeOf = (req: Request) =>
-    scopeOf(req, { includeSubprojects: true });
+    parseListQuery(req.query).tree
+      ? treeScopeOf(req)
+      : scopeOf(req, { includeSubprojects: true });
 
   router.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
@@ -91,6 +109,20 @@ export async function createRouter(options: {
   router.get(`${ENTITY}/filter-options`, async (req, res) => {
     const { scope, query } = await listScopeOf(req);
     res.json(await workPackages.getFilterOptions(scope, query));
+  });
+
+  router.get(`${ENTITY}/versions`, async (req, res) => {
+    const { scope, query } = await listScopeOf(req);
+    res.json(await workPackages.getVersions(scope, query));
+  });
+
+  router.get(`${ENTITY}/tree`, async (req, res) => {
+    const { kind, namespace, name } = req.params;
+    const tree = await scopes.readTree(
+      { kind, namespace, name },
+      await httpAuth.credentials(req),
+    );
+    res.json(await trees.addNumbers(tree));
   });
 
   if (writes) {

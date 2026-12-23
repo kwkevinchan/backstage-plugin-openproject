@@ -18,6 +18,7 @@ import { ConfigReader } from '@backstage/config';
 import { configApiRef } from '@backstage/core-plugin-api';
 import { TestApiRegistry } from '@backstage/test-utils';
 import { isOpenProjectAvailable } from './isOpenProjectAvailable';
+import { isOpenProjectTreeAvailable } from './isOpenProjectTreeAvailable';
 
 const entity = (annotations?: Record<string, string>) => ({
   apiVersion: 'backstage.io/v1alpha1',
@@ -53,5 +54,25 @@ describe('isOpenProjectAvailable', () => {
         { apis },
       ),
     ).toBe(false);
+  });
+});
+
+describe('isOpenProjectTreeAvailable', () => {
+  it('needs the annotation or a kind of the configuration', () => {
+    const apis = TestApiRegistry.from([
+      configApiRef,
+      new ConfigReader({
+        openproject: { tree: { showOn: [{ kind: 'group' }] } },
+      }),
+    ]);
+    const linked = entity({ 'openproject.org/project': 'payments' });
+    const group = { ...entity(), kind: 'Group' };
+
+    expect(isOpenProjectTreeAvailable(entity(), { apis })).toBe(false);
+    expect(isOpenProjectTreeAvailable(linked, { apis })).toBe(true);
+    expect(isOpenProjectTreeAvailable(group, { apis })).toBe(true);
+    // As from a route of the entity layout.
+    expect(isOpenProjectTreeAvailable(group)).toBe(false);
+    expect(isOpenProjectTreeAvailable(linked)).toBe(true);
   });
 });

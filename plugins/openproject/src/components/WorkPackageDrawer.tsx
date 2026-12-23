@@ -188,11 +188,13 @@ const isNotFound = (error: Error): boolean =>
 export function WorkPackageDrawer(props: {
   entity: Entity;
   id: number;
+  /** It comes from the project tree of the entity. */
+  isTree: boolean;
   onClose: () => void;
   /** The work package was changed here. */
   onChange: () => void;
 }) {
-  const { entity, id, onClose, onChange } = props;
+  const { entity, id, isTree, onClose, onChange } = props;
   const [revision, setRevision] = useState(0);
   const reload = () => {
     setRevision(value => value + 1);
@@ -201,8 +203,8 @@ export function WorkPackageDrawer(props: {
   const api = useApi(openProjectApiRef);
   const canWrite = useWriteEnabled();
   const detail = useAsync(
-    () => api.getWorkPackage(entity, id),
-    [api, entity, id, revision],
+    () => api.getWorkPackage(entity, id, { tree: isTree }),
+    [api, entity, id, isTree, revision],
   );
   const { error } = detail;
   const value = useLastValue(detail.value);
@@ -266,6 +268,7 @@ export function WorkPackageDrawer(props: {
                 <ActivityList
                   entity={entity}
                   item={value}
+                  isTree={isTree}
                   revision={revision}
                 />
               </Flex>

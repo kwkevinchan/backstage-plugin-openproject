@@ -1,0 +1,96 @@
+/* The drawer goes above the list when there is no room next to it. */
+.withDrawer {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+  gap: var(--bui-space-4);
+}
+
+.list {
+  flex: 1 1 640px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bui-space-4);
+}
+.layout {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bui-space-6);
+}
+
+.tree {
+  flex: 0 0 360px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+
+.list {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+@media (max-width: 1024px) {
+  .layout {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tree {
+    flex-basis: auto;
+  }
+}
+
+.root,
+.children {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.children {
+  padding-left: var(--bui-space-5);
+}
+
+.node {
+  display: flex;
+  align-items: center;
+}
+
+.leaf {
+  flex: 0 0 32px;
+}
+
+.name {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--bui-space-2);
+  min-width: 0;
+  padding: var(--bui-space-1_5) var(--bui-space-2);
+  color: var(--bui-fg-primary);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-radius: var(--bui-radius-2);
+}
+
+.name:hover {
+  background: var(--bui-bg-neutral-1);
+}
+
+.name[aria-current='true'] {
+  background: var(--bui-bg-neutral-2);
+}
+
+.name:focus-visible {
+  outline: 2px solid var(--bui-ring);
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -23,7 +23,11 @@ import {
   fetchApiRef,
 } from '@backstage/core-plugin-api';
 import { OpenProjectBackendClient, openProjectApiRef } from './api';
-import { catalogIndexRouteRef, entityContentRouteRef } from './routes';
+import {
+  catalogIndexRouteRef,
+  entityContentRouteRef,
+  entityTreeRouteRef,
+} from './routes';
 
 /**
  * Frontend plugin for OpenProject.
@@ -39,7 +43,10 @@ export const openProjectPlugin = createPlugin({
       factory: deps => new OpenProjectBackendClient(deps),
     }),
   ],
-  routes: { entityContent: entityContentRouteRef },
+  routes: {
+    entityContent: entityContentRouteRef,
+    entityTree: entityTreeRouteRef,
+  },
   externalRoutes: { catalogIndex: catalogIndexRouteRef },
 });
 
@@ -91,6 +98,40 @@ export const EntityOpenProjectSubprojectsCard: () => JSX.Element | null =
       component: {
         lazy: () =>
           import('./components/SubprojectsCard').then(m => m.SubprojectsCard),
+      },
+    }),
+  );
+
+/**
+ * Tab of an entity with the projects of everything it leads to, and their
+ * work packages. Mount it on `/openproject-tree`.
+ *
+ * @public
+ */
+export const EntityOpenProjectTreeContent: () => JSX.Element =
+  openProjectPlugin.provide(
+    createRoutableExtension({
+      name: 'EntityOpenProjectTreeContent',
+      component: () =>
+        import('./components/ProjectTreeContent').then(
+          m => m.ProjectTreeContent,
+        ),
+      mountPoint: entityTreeRouteRef,
+    }),
+  );
+
+/**
+ * Card for the overview of an entity: how far the open versions are.
+ *
+ * @public
+ */
+export const EntityOpenProjectVersionsCard: () => JSX.Element =
+  openProjectPlugin.provide(
+    createComponentExtension({
+      name: 'EntityOpenProjectVersionsCard',
+      component: {
+        lazy: () =>
+          import('./components/VersionsCard').then(m => m.VersionsCard),
       },
     }),
   );

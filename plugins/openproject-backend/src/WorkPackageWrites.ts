@@ -75,13 +75,11 @@ export class WorkPackageWrites {
     return this.options.writer.updateStatus(scope, id, request);
   }
 
-  /** Writes reach the subprojects without being asked. */
+  /** Writes reach the whole project tree without being asked. */
   private readScope(
     entityRef: CompoundEntityRef,
     credentials: BackstageCredentials,
   ): Promise<EntityScope> {
-    return this.options.scopes.read(entityRef, credentials, {
-      includeSubprojects: true,
-    });
+    return this.options.scopes.readTreeScope(entityRef, credentials);
   }
 }
