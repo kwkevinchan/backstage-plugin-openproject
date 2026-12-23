@@ -57,12 +57,26 @@ role.permissions = %i[
   edit_work_packages
   add_work_package_comments
   view_time_entries
+  add_subprojects
 ]
 role.save!
 
-# Not part of a project role: finds people by their email address.
+# What the bot gets in a project that it creates. OpenProject takes only a role
+# that also has the last four.
+creator_role = ProjectRole.find_or_initialize_by(name: "Backstage bot (own projects)")
+creator_role.permissions = role.permissions + %i[
+  view_project_attributes
+  edit_project_attributes
+  view_members
+  manage_members
+]
+creator_role.save!
+Setting.new_project_user_role_id = creator_role.id
+
+# Not part of a project role: finds people by their email address, and creates
+# projects.
 global_role = GlobalRole.find_or_initialize_by(name: "Backstage bot (global)")
-global_role.permissions = %i[view_user_email]
+global_role.permissions = %i[view_user_email add_project]
 global_role.save!
 unless Member.exists?(principal: bot, project_id: nil)
   Member.create!(principal: bot, project: nil, roles: [global_role])
@@ -90,8 +104,10 @@ end
 
 # The bot may make the same status changes as a project member.
 member = ProjectRole.find_by!(name: "Member")
-unless Workflow.exists?(role:)
-  TypeVariant.find_each { |variant| Workflow.copy(variant, member, [variant], [role]) }
+[role, creator_role].each do |bot_role|
+  next if Workflow.exists?(role: bot_role)
+
+  TypeVariant.find_each { |variant| Workflow.copy(variant, member, [variant], [bot_role]) }
 end
 
 puts "setup done"

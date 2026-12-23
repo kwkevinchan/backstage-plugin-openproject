@@ -1,0 +1,81 @@
+# A new service with its own OpenProject project and a first work package.
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: new-service
+  title: New service with an OpenProject project
+spec:
+  owner: guests
+  type: service
+  parameters:
+    - title: Service
+      required: [name, owner, repoUrl]
+      properties:
+        name:
+          title: Name
+          type: string
+          pattern: '^[a-z][a-z0-9-]*$'
+          description: Also the identifier of the OpenProject project
+        owner:
+          title: Owner
+          type: string
+          ui:field: OwnerPicker
+        repoUrl:
+          title: Repository
+          type: string
+          ui:field: RepoUrlPicker
+  steps:
+    - id: project
+      name: Create the OpenProject project
+      action: openproject:create-project
+      input:
+        name: ${{ parameters.name }}
+        identifier: ${{ parameters.name }}
+        parent: payments
+
+    - id: files
+      name: Write the files
+      action: fetch:template
+      input:
+        url: ./skeleton
+        values:
+          name: ${{ parameters.name }}
+          owner: ${{ parameters.owner }}
+          project: ${{ steps.project.output.identifier }}
+
+    - id: publish
+      name: Create the repository
+      action: publish:github
+      input:
+        repoUrl: ${{ parameters.repoUrl }}
+
+    - id: register
+      name: Add the service to the catalog
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps.publish.output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+
+    # The next step finds the project by the annotation of the new entity,
+    # which the catalog needs some seconds to process.
+    - id: wait
+      name: Wait for the catalog
+      action: debug:wait
+      input:
+        seconds: 15
+
+    - id: workPackage
+      name: Create the first work package
+      action: openproject:create-work-package
+      input:
+        entityRef: ${{ steps.register.output.entityRef }}
+        subject: Set up CI
+  output:
+    links:
+      - title: Project
+        url: ${{ steps.project.output.url }}
+      - title: First work package
+        url: ${{ steps.workPackage.output.url }}
+      - title: Open in the catalog
+        icon: catalog
+        entityRef: ${{ steps.register.output.entityRef }}

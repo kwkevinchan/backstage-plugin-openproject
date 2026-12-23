@@ -103,7 +103,11 @@ describe('writes', () => {
         path.startsWith(`/workspaces/${id}/`) ||
         path === `/workspaces/${identifier}`,
     );
-    if (path === '/projects') return collection(PROJECTS);
+    if (path === '/projects') {
+      return method === 'POST'
+        ? { ...PROJECTS[0], id: 50, identifier: sent.body.identifier }
+        : collection(PROJECTS);
+    }
     if (method === 'POST' && path.endsWith('/form')) {
       return {
         _embedded: {
@@ -587,6 +591,91 @@ describe('writes', () => {
     await send('patch', 'api/work-packages/92/status', { status: 'New' });
 
     expect(await readAgain()).toEqual(paths);
+  });
+
+  describe('a new project', () => {
+    const input = {
+      name: 'Orders',
+      identifier: 'orders',
+      parent: 'web',
+      description: '*New*',
+    };
+    const scaffolder = mockCredentials.user('user:default/dana', {
+      actor: { subject: 'plugin:scaffolder' },
+    });
+
+    beforeEach(() =>
+      start({ enabled: true, allowedPlugins: ['temporal', 'scaffolder'] }),
+    );
+
+    it.each([
+      ['a plugin', temporal],
+      ['a plugin for a user', scaffolder],
+    ])('is created by %s', async (_name, caller) => {
+      expect(await invoke('create-project', input, caller)).toEqual({
+        id: 50,
+        identifier: 'orders',
+        url: `${baseUrl}/projects/orders`,
+      });
+
+      expect(
+        written().map(({ method, url, body }) => [method, url.pathname, body]),
+      ).toEqual([
+        [
+          'POST',
+          '/api/v3/projects',
+          {
+            name: 'Orders',
+            identifier: 'orders',
+            description: { raw: '*New*' },
+            _links: { parent: { href: '/api/v3/projects/38' } },
+          },
+        ],
+      ]);
+    });
+
+    it.each([
+      ['a user', user, 'Only a plugin can do this'],
+      ['nobody', mockCredentials.none(), 'Only a plugin can do this'],
+      [
+        'another plugin',
+        mockCredentials.service('plugin:search'),
+        "'search' is not in openproject.write.allowedPlugins",
+      ],
+      [
+        'another plugin for a user',
+        mockCredentials.user('user:default/dana', {
+          actor: { subject: 'plugin:ai-chat' },
+        }),
+        "'ai-chat' is not in openproject.write.allowedPlugins",
+      ],
+    ])('is not created by %s', async (_name, caller, message) => {
+      await expect(invoke('create-project', input, caller)).rejects.toThrow(
+        message,
+      );
+      expect(fake.requests).toEqual([]);
+    });
+
+    it('needs a parent that is there', async () => {
+      await expect(
+        invoke('create-project', { ...input, parent: 'gone' }, scaffolder),
+      ).rejects.toThrow("OpenProject project 'gone' not found");
+      expect(written()).toEqual([]);
+    });
+
+    it('passes on what OpenProject refuses', async () => {
+      override = ({ method }) =>
+        method === 'POST'
+          ? new FakeError(
+              422,
+              violation('identifier', 'Identifier has already been taken.'),
+            )
+          : undefined;
+
+      await expect(invoke('create-project', input, scaffolder)).rejects.toThrow(
+        'Identifier has already been taken.',
+      );
+    });
   });
 
   describe('without an answer', () => {

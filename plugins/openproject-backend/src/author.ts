@@ -17,6 +17,7 @@
 import type {
   AuthService,
   BackstageCredentials,
+  BackstageServicePrincipal,
 } from '@backstage/backend-plugin-api';
 import { parseEntityRef, type UserEntity } from '@backstage/catalog-model';
 import { InputError, NotAllowedError } from '@backstage/errors';
@@ -52,7 +53,7 @@ export class AuthorReader {
     /** Reference of the user that a plugin acts for. */
     responsible?: string,
   ): Promise<Author> {
-    const { auth, allowedPlugins } = this.options;
+    const { auth } = this.options;
     if (auth.isPrincipal(credentials, 'user')) {
       if (responsible !== undefined) {
         throw new InputError(
@@ -69,15 +70,36 @@ export class AuthorReader {
       throw new NotAllowedError('Sign in to change work packages');
     }
 
-    const plugin = credentials.principal.subject.replace(/^plugin:/, '');
-    if (!allowedPlugins.includes(plugin)) {
+    const plugin = this.checkPlugin(credentials.principal);
+    if (responsible === undefined) return { label: `the plugin ${plugin}` };
+    const { name, email } = await this.readUser(responsible, credentials);
+    return { label: `the plugin ${plugin} for ${name}`, email };
+  }
+
+  /**
+   * For what only a plugin may do, with or without a user behind it.
+   *
+   * @throws NotAllowedError when the caller is not one of the allowed plugins.
+   */
+  checkCalledByPlugin(credentials: BackstageCredentials): void {
+    const { auth } = this.options;
+    const caller = auth.isPrincipal(credentials, 'user')
+      ? credentials.principal.actor
+      : auth.isPrincipal(credentials, 'service') && credentials.principal;
+    if (!caller) {
+      throw new NotAllowedError('Only a plugin can do this, not a user');
+    }
+    this.checkPlugin(caller);
+  }
+
+  private checkPlugin({ subject }: BackstageServicePrincipal): string {
+    const plugin = subject.replace(/^plugin:/, '');
+    if (!this.options.allowedPlugins.includes(plugin)) {
       throw new NotAllowedError(
         `'${plugin}' is not in openproject.write.allowedPlugins`,
       );
     }
-    if (responsible === undefined) return { label: `the plugin ${plugin}` };
-    const { name, email } = await this.readUser(responsible, credentials);
-    return { label: `the plugin ${plugin} for ${name}`, email };
+    return plugin;
   }
 
   /** A user does not have to be in the catalog to sign in. */

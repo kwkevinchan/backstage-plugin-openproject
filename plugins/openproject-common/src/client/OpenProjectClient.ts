@@ -91,6 +91,21 @@ export interface OpenProjectWorkPackageInput {
 }
 
 /**
+ * The fields of a new project.
+ *
+ * @public
+ */
+export interface OpenProjectProjectInput {
+  name: string;
+  /** Lower case letters, digits, dashes and underscores. */
+  identifier: string;
+  /** Markdown */
+  description?: string;
+  /** Id of the project above it. */
+  parentId?: number;
+}
+
+/**
  * Options of the methods of {@link OpenProjectClient} that write.
  *
  * @public
@@ -278,6 +293,29 @@ export class OpenProjectClient {
       }),
     );
     return page._embedded.elements;
+  }
+
+  /**
+   * Creates a project. The account needs the global permission _Create
+   * projects_, and becomes a member with the role that OpenProject has set for
+   * people who create a project.
+   */
+  async createProject(input: OpenProjectProjectInput): Promise<HalProject> {
+    const { name, identifier, description, parentId } = input;
+    return this.request('POST', '/projects', {
+      body: {
+        name,
+        identifier,
+        description:
+          description === undefined ? undefined : { raw: description },
+        _links: {
+          parent:
+            parentId === undefined
+              ? undefined
+              : { href: `/api/v3/projects/${parentId}` },
+        },
+      },
+    });
   }
 
   /** Creates a work package. */

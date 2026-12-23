@@ -21,12 +21,14 @@ import type { WorkPackageDto } from '@kwkevinchan/backstage-plugin-openproject-c
 import { z } from 'zod/v3';
 import { toPlainText } from './html';
 import { parseListQuery } from './listQuery';
+import type { ProjectCreator } from './ProjectCreator';
 import type { EntityScopeReader } from './scope';
 import type { WorkPackageDetailReader } from './WorkPackageDetailReader';
 import type { WorkPackageReader } from './WorkPackageReader';
 import type { WorkPackageWrites } from './WorkPackageWrites';
 import {
   addCommentSchema,
+  createProjectSchema,
   createWorkPackageSchema,
   updateStatusSchema,
 } from './writeRequests';
@@ -211,11 +213,29 @@ export function registerReadActions(
   });
 }
 
-/** Registers the actions that change work packages. */
+/** Registers the actions that change OpenProject. */
 export function registerWriteActions(
   registry: ActionsRegistryService,
-  writes: WorkPackageWrites,
+  options: { writes: WorkPackageWrites; projects: ProjectCreator },
 ): void {
+  const { writes, projects } = options;
+
+  registry.register({
+    name: 'create-project',
+    title: 'Create an OpenProject project',
+    description:
+      'Creates a project in OpenProject. Only for a call by a plugin such as the Scaffolder, not for a user or an agent.',
+    schema: {
+      input: () => createProjectSchema,
+      output: () =>
+        z.object({ id: z.number(), identifier: z.string(), url: z.string() }),
+    },
+    attributes: { readOnly: false, destructive: false, idempotent: false },
+    action: async ({ input, credentials }) => ({
+      output: await projects.create(credentials, input),
+    }),
+  });
+
   registry.register({
     name: 'create-work-package',
     title: 'Create an OpenProject work package',

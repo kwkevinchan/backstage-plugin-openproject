@@ -50,6 +50,23 @@ export const createWorkPackageSchema = z.object({
     .describe('Lets OpenProject notify people. Default: true'),
 });
 
+export const createProjectSchema = z.object({
+  name: z.string().trim().min(1).max(255),
+  identifier: z
+    .string()
+    .min(1)
+    .max(100)
+    .describe(
+      'Lower case letters, digits, dashes and underscores. This is the value of the annotation openproject.org/project.',
+    ),
+  parent: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('Identifier of the project above it'),
+  description: z.string().optional().describe('Markdown'),
+});
+
 export const addCommentSchema = z.object({
   project,
   comment: z.string().trim().min(1).describe('Markdown'),
