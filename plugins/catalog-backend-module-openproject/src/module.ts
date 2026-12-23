@@ -22,6 +22,7 @@ import {
   catalogProcessingExtensionPoint,
   catalogServiceRef,
 } from '@backstage/plugin-catalog-node';
+import { eventsServiceRef } from '@backstage/plugin-events-node';
 import {
   OpenProjectClient,
   readOpenProjectConfig,
@@ -44,11 +45,20 @@ export const catalogModuleOpenProject = createBackendModule({
         auth: coreServices.auth,
         catalog: catalogServiceRef,
         config: coreServices.rootConfig,
+        events: eventsServiceRef,
         logger: coreServices.logger,
         processing: catalogProcessingExtensionPoint,
         scheduler: coreServices.scheduler,
       },
-      async init({ auth, catalog, config, logger, processing, scheduler }) {
+      async init({
+        auth,
+        catalog,
+        config,
+        events,
+        logger,
+        processing,
+        scheduler,
+      }) {
         // Reading both sections here stops the start when one is invalid.
         const openProject = readOpenProjectConfig(config);
         const { instance } = openProject;
@@ -66,6 +76,7 @@ export const catalogModuleOpenProject = createBackendModule({
             catalog,
             client: new OpenProjectClient(instance),
             config: provider,
+            events,
             logger,
             openProject,
             taskRunner: scheduler.createScheduledTaskRunner(provider.schedule),

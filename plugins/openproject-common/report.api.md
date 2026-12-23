@@ -286,6 +286,9 @@ export interface LinkedWorkPackageDto {
 export const OPENPROJECT_RESOURCE_TYPE = 'openproject-project';
 
 // @public
+export const OPENPROJECT_WEBHOOK_TOPIC = 'openproject.webhook';
+
+// @public
 export interface OpenProjectAnnotationNames {
   instance: string;
   parentProject: string;
@@ -433,6 +436,13 @@ export interface OpenProjectListOptions {
   pageSize?: number;
   // (undocumented)
   sortBy?: [field: string, direction: 'asc' | 'desc'][];
+}
+
+// @public
+export interface OpenProjectProjectEvent {
+  instance: string;
+  // (undocumented)
+  projectId: number;
 }
 
 // @public

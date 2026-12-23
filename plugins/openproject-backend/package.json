@@ -45,6 +45,7 @@
     "@backstage/catalog-model": "backstage:^",
     "@backstage/errors": "backstage:^",
     "@backstage/plugin-catalog-node": "backstage:^",
+    "@backstage/plugin-events-node": "backstage:^",
     "@backstage/types": "backstage:^",
     "@kwkevinchan/backstage-plugin-openproject-common": "workspace:^",
     "express": "^4.22.0",

@@ -24,15 +24,19 @@ import { toError } from '@backstage/errors';
 import { CATALOG_FILTER_EXISTS } from '@backstage/catalog-client';
 import type {
   CatalogService,
+  DeferredEntity,
   EntityProvider,
   EntityProviderConnection,
 } from '@backstage/plugin-catalog-node';
+import type { EventsService } from '@backstage/plugin-events-node';
 import {
   type HalProject,
   isOpenProjectResource,
+  OPENPROJECT_WEBHOOK_TOPIC,
   openProjectAnnotations,
   type OpenProjectClient,
   type OpenProjectConfig,
+  type OpenProjectProjectEvent,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { projectEntityRef } from './projectEntityRef';
 import type { ProviderConfig } from './providerConfig';
@@ -50,6 +54,7 @@ export class OpenProjectEntityProvider implements EntityProvider {
   private readonly catalog: CatalogService;
   private readonly client: OpenProjectClient;
   private readonly config: ProviderConfig;
+  private readonly events: EventsService;
   private readonly logger: LoggerService;
   private readonly openProject: OpenProjectConfig;
   private readonly taskRunner: SchedulerServiceTaskRunner;
@@ -59,6 +64,7 @@ export class OpenProjectEntityProvider implements EntityProvider {
     catalog: CatalogService;
     client: OpenProjectClient;
     config: ProviderConfig;
+    events: EventsService;
     logger: LoggerService;
     openProject: OpenProjectConfig;
     taskRunner: SchedulerServiceTaskRunner;
@@ -67,6 +73,7 @@ export class OpenProjectEntityProvider implements EntityProvider {
     this.catalog = options.catalog;
     this.client = options.client;
     this.config = options.config;
+    this.events = options.events;
     this.logger = options.logger;
     this.openProject = options.openProject;
     this.taskRunner = options.taskRunner;
@@ -90,6 +97,22 @@ export class OpenProjectEntityProvider implements EntityProvider {
         }
       },
     });
+    await this.events.subscribe({
+      id: this.getProviderName(),
+      topics: [OPENPROJECT_WEBHOOK_TOPIC],
+      onEvent: async ({ eventPayload }) => {
+        const { instance, projectId } = eventPayload as OpenProjectProjectEvent;
+        if (instance !== this.config.instanceName) return;
+        try {
+          await this.refreshProject(connection, projectId);
+        } catch (error) {
+          this.logger.error(
+            `The change of the OpenProject project ${projectId} was not imported; the next full import brings it`,
+            toError(error),
+          );
+        }
+      },
+    });
   }
 
   /** Replaces all projects in the catalog with the current ones. */
@@ -98,13 +121,62 @@ export class OpenProjectEntityProvider implements EntityProvider {
     this.warnAboutUnknownProjects(projects);
     const selected = selectProjects(projects, this.config);
     this.checkStructure(selected);
+
+    const entities = await this.toEntities(selected);
+    await connection.applyMutation({
+      type: 'full',
+      entities: entities.map(entity => this.toDeferred(entity)),
+    });
+    this.logger.info(
+      `Imported ${entities.length} of ${projects.length} OpenProject projects`,
+    );
+  }
+
+  /** Adds, changes or removes the entity of one project. */
+  async refreshProject(
+    connection: EntityProviderConnection,
+    projectId: number,
+  ): Promise<void> {
+    // The others decide about its parent, its owner and whether it counts.
+    const projects = await this.listProjects();
+    const project = projects.find(({ id }) => id === projectId);
+    // Not one of the bot. A full import removes what it no longer sees.
+    if (!project) return;
+
+    const selected = selectProjects(projects, this.config).filter(
+      item => item.project.id === projectId,
+    );
+    this.checkStructure(selected);
+    const [entity] = await this.toEntities(selected);
+    await connection.applyMutation({
+      type: 'delta',
+      added: entity ? [this.toDeferred(entity)] : [],
+      removed: entity
+        ? []
+        : [
+            {
+              entityRef: projectEntityRef(
+                project.identifier,
+                this.config.namespace,
+              ),
+              locationKey: this.getProviderName(),
+            },
+          ],
+    });
+  }
+
+  private toDeferred(entity: Entity): DeferredEntity {
+    return { entity, locationKey: this.getProviderName() };
+  }
+
+  private async toEntities(selected: SelectedProject[]): Promise<Entity[]> {
     const owners = await this.readStructureOwners(selected);
     const systems = this.config.fillSpecSystem
       ? await this.readTrackingSystems()
       : undefined;
 
     const { owners: ownOwners, defaultOwner } = this.config;
-    const entities = selected.map(({ project, parent, structureEntity }) =>
+    return selected.map(({ project, parent, structureEntity }) =>
       toResourceEntity(project, {
         baseUrl: this.openProject.instance.baseUrl,
         instanceName: this.config.instanceName,
@@ -118,17 +190,6 @@ export class OpenProjectEntityProvider implements EntityProvider {
           defaultOwner,
         system: systems?.get(project.identifier),
       }),
-    );
-
-    await connection.applyMutation({
-      type: 'full',
-      entities: entities.map(entity => ({
-        entity,
-        locationKey: this.getProviderName(),
-      })),
-    });
-    this.logger.info(
-      `Imported ${entities.length} of ${projects.length} OpenProject projects`,
     );
   }
 
