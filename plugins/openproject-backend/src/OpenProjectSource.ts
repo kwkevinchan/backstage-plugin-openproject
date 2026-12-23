@@ -133,17 +133,20 @@ export class OpenProjectSource {
 
   async getProjects(identifiers: string[]): Promise<ProjectDto[]> {
     return Promise.all(
-      identifiers.map(identifier =>
-        this.cached(
+      identifiers.map(identifier => {
+        const notFound = `OpenProject project '${identifier}' not found`;
+        return this.cached(
           `project:${identifier}`,
-          async () =>
-            toProjectDto(
-              this.instance.baseUrl,
-              await this.client.getProject(identifier),
-            ),
-          `OpenProject project '${identifier}' not found`,
-        ),
-      ),
+          async () => {
+            const project = await this.client.getProject(identifier);
+            // Only an administrator can still read an archived one, and no
+            // list of work packages takes it.
+            if (!project.active) throw new NotFoundError(notFound);
+            return toProjectDto(this.instance.baseUrl, project);
+          },
+          notFound,
+        );
+      }),
     );
   }
 
@@ -183,6 +186,8 @@ export class OpenProjectSource {
       const projects: ProjectDto[] = [];
       for (let offset = 1; ; offset++) {
         const page = await this.client.listProjects({
+          // An administrator sees the archived ones too.
+          filters: [{ field: 'active', operator: '=', values: ['t'] }],
           sortBy: [['id', 'asc']],
           offset,
           pageSize: 100,

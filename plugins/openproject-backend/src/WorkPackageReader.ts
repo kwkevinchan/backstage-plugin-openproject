@@ -19,7 +19,6 @@ import {
   type FilterOptions,
   halLink,
   halLinkId,
-  type HalPrincipal,
   OpenProjectApiError,
   type OpenProjectFilter,
   type ProjectDto,
@@ -34,6 +33,7 @@ import {
   readSavedQuery,
   type SavedQuery,
 } from './filters';
+import { ACCOUNT_REFUSED, OpenProjectUnavailableError } from './errors';
 import { inBatches } from './inBatches';
 import type { ListQuery, StatusFilter } from './listQuery';
 import type { OpenProjectSource } from './OpenProjectSource';
@@ -45,6 +45,21 @@ const byName = (a: { name: string }, b: { name: string }) =>
 const uniqueById = <T extends { id: number }>(items: T[]): T[] => [
   ...new Map(items.map(item => [item.id, item])).values(),
 ];
+
+/**
+ * `null` where OpenProject refuses something of one project: the bot has no
+ * right to it there, or the project does not use work packages.
+ */
+async function unlessRefused<T>(answer: Promise<T>): Promise<T | null> {
+  try {
+    return await answer;
+  } catch (error) {
+    if (error instanceof OpenProjectApiError && error.statusCode === 403) {
+      return null;
+    }
+    throw error;
+  }
+}
 
 /** Reads the lists of work packages. */
 export class WorkPackageReader {
@@ -163,8 +178,7 @@ export class WorkPackageReader {
       this.getProjects(scope, query),
       this.source.getStatuses(),
     ]);
-    // A few at a time, because a tree can have many projects.
-    const perProject = await inBatches(projects, 5, project =>
+    const perProject = await this.readEach(projects, project =>
       this.getProjectOptions(project),
     );
     return {
@@ -185,7 +199,7 @@ export class WorkPackageReader {
     query: ListQuery,
   ): Promise<VersionProgress[]> {
     const { projects, statuses, saved } = await this.prepare(scope, query);
-    const perProject = await inBatches(projects, 5, project =>
+    const perProject = await this.readEach(projects, project =>
       this.getVersionsOf(project),
     );
     const versions = uniqueById(perProject.flat()).filter(
@@ -277,20 +291,43 @@ export class WorkPackageReader {
     );
   }
 
+  /**
+   * Reads something of each project. The ones where OpenProject refuses it
+   * are left out, unless it is all of them.
+   */
+  private async readEach<T>(
+    projects: ProjectDto[],
+    read: (project: ProjectDto) => Promise<T | null>,
+  ): Promise<T[]> {
+    // A few at a time, because a tree can have many projects.
+    const results = await inBatches(projects, 5, read);
+    const found = results.flatMap(result => (result === null ? [] : [result]));
+    if (projects.length > 0 && found.length === 0) {
+      const names = projects.map(({ identifier }) => identifier).join(', ');
+      this.source.logger.error(
+        `OpenProject shows the bot no work packages of ${names}; does its role allow it, and is the module turned on?`,
+      );
+      throw new OpenProjectUnavailableError(ACCOUNT_REFUSED);
+    }
+    return found;
+  }
+
   private async getProjectOptions(
     project: ProjectDto,
-  ): Promise<Omit<FilterOptions, 'statuses'>> {
+  ): Promise<Omit<FilterOptions, 'statuses'> | null> {
     return this.source.cached(
       `options:${await this.source.versionedId(project.id)}`,
       async () => {
         const [types, assignees, versions] = await Promise.all([
-          this.source.client.listTypes(project.id),
-          this.listAssignees(project.id),
+          unlessRefused(this.source.client.listTypes(project.id)),
+          unlessRefused(this.source.client.listAvailableAssignees(project.id)),
           this.getVersionsOf(project),
         ]);
+        if (!types || !versions) return null;
         return {
           types: types.map(({ id, name }) => ({ id, name })),
-          assignees: assignees.map(toPrincipalDto),
+          // Needs more than reading: the permission to add work packages.
+          assignees: (assignees ?? []).map(toPrincipalDto),
           versions: versions.map(({ id, name, sharedBy }) => ({
             id,
             name,
@@ -301,23 +338,15 @@ export class WorkPackageReader {
     );
   }
 
-  /** Nobody where the bot can only read, because OpenProject refuses it. */
-  private async listAssignees(projectId: number): Promise<HalPrincipal[]> {
-    try {
-      return await this.source.client.listAvailableAssignees(projectId);
-    } catch (error) {
-      if (error instanceof OpenProjectApiError && error.statusCode === 403) {
-        return [];
-      }
-      throw error;
-    }
-  }
-
   private async getVersionsOf(project: ProjectDto) {
     return this.source.cached(
       `project-versions:${await this.source.versionedId(project.id)}`,
-      async () =>
-        (await this.source.client.listVersions(project.id)).map(version => {
+      async () => {
+        const versions = await unlessRefused(
+          this.source.client.listVersions(project.id),
+        );
+        if (!versions) return null;
+        return versions.map(version => {
           const definedBy = halLink(version, 'definingProject');
           return {
             id: version.id,
@@ -328,7 +357,8 @@ export class WorkPackageReader {
                 ? undefined
                 : definedBy?.title,
           };
-        }),
+        });
+      },
     );
   }
 

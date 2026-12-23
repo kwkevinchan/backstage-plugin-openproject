@@ -59,11 +59,17 @@ export async function findSubprojects(
       level.flatMap(project => targetsOf(project, RELATION_HAS_PART)),
     );
     found.push(
-      ...level.flatMap(
-        project =>
-          readOpenProjectEntityRef(project, options.annotationPrefix)
-            ?.projects ?? [],
-      ),
+      ...level.flatMap(project => {
+        try {
+          return (
+            readOpenProjectEntityRef(project, options.annotationPrefix)
+              ?.projects ?? []
+          );
+        } catch {
+          // Wrong annotations; the page of that project tells what is wrong.
+          return [];
+        }
+      }),
     );
   }
   return found;
