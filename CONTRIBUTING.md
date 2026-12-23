@@ -60,14 +60,15 @@ The smoke test drives a real browser against the development apps
 
 ## Layout
 
-| Package                              | Role                                                                                        |
-| ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `openproject-common`                 | Annotations, configuration reader and OpenProject client; the only package the others share |
-| `openproject-backend`                | Backend plugin `openproject`                                                                |
-| `openproject`                        | Frontend plugin, for the legacy and the new frontend system                                 |
-| `catalog-backend-module-openproject` | Backend module of the catalog                                                               |
-| `search-backend-module-openproject`  | Backend module of the search                                                                |
-| `app`, `app-next`, `backend`         | Development apps and backend; private                                                       |
+| Package                                 | Role                                                                                        |
+| --------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `openproject-common`                    | Annotations, configuration reader and OpenProject client; the only package the others share |
+| `openproject-backend`                   | Backend plugin `openproject`                                                                |
+| `openproject`                           | Frontend plugin, for the legacy and the new frontend system                                 |
+| `catalog-backend-module-openproject`    | Backend module of the catalog                                                               |
+| `search-backend-module-openproject`     | Backend module of the search                                                                |
+| `scaffolder-backend-module-openproject` | Backend module of the scaffolder                                                            |
+| `app`, `app-next`, `backend`            | Development apps and backend; private                                                       |
 
 `yarn constraints` (`yarn.config.cjs`) checks that a published package
 depends on no other package of this repository than `openproject-common`.

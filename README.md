@@ -6,13 +6,14 @@ Backstage plugins that bring [OpenProject](https://www.openproject.org/) work pa
 
 ## Packages
 
-| Package                                                            | Purpose                                                                             |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `@kwkevinchan/backstage-plugin-openproject-common`                 | Shared types, annotation helpers and the OpenProject API client                     |
-| `@kwkevinchan/backstage-plugin-openproject-backend`                | Backend routes, permission checks, caching, actions and webhook handling            |
-| `@kwkevinchan/backstage-plugin-openproject`                        | Frontend: entity overview card, work package table, details drawer and project tree |
-| `@kwkevinchan/backstage-plugin-catalog-backend-module-openproject` | Catalog provider that imports OpenProject projects as `Resource` entities           |
-| `@kwkevinchan/backstage-plugin-search-backend-module-openproject`  | Search collator that indexes the work packages                                      |
+| Package                                                               | Purpose                                                                                     |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `@kwkevinchan/backstage-plugin-openproject-common`                    | Shared types, annotation helpers and the OpenProject API client                             |
+| `@kwkevinchan/backstage-plugin-openproject-backend`                   | Backend routes, permission checks, caching, actions and webhook handling                    |
+| `@kwkevinchan/backstage-plugin-openproject`                           | Frontend: entity overview card, work package table, details drawer and project tree         |
+| `@kwkevinchan/backstage-plugin-catalog-backend-module-openproject`    | Catalog provider that imports OpenProject projects as `Resource` entities                   |
+| `@kwkevinchan/backstage-plugin-search-backend-module-openproject`     | Search collator that indexes the work packages                                              |
+| `@kwkevinchan/backstage-plugin-scaffolder-backend-module-openproject` | Optional Scaffolder module that surfaces OpenProject refusal reasons directly on task pages |
 
 ## Features
 
@@ -239,12 +240,23 @@ For your own copy, change two things in the template: `allowedHosts` of the
 one. A host other than GitHub also needs another `publish` step.
 
 When an action refuses a step, for example because the identifier is taken,
-the page of the task shows only `Request failed with 400 Bad Request`. The log
-of the backend has the reason:
+the page of the task shows only `Request failed with 400 Bad Request` unless
+you install the optional
+`@kwkevinchan/backstage-plugin-scaffolder-backend-module-openproject` module.
+Without it, the log of the backend still has the reason:
 
 ```text
 Action 'create-project' failed: Identifier has already been taken.
 ```
+
+With `@kwkevinchan/backstage-plugin-scaffolder-backend-module-openproject`
+installed, the task page shows that reason directly (for example,
+`Identifier has already been taken.`), with no change to existing templates.
+Because the module registers the same four action IDs so Scaffolder prefers
+them over the generic action-service wrappers, Backstage logs a harmless
+`Template action with ID '…' has already been registered, skipping…` warning
+for each of the four IDs whenever the Scaffolder resolves actions for a step,
+also for a step or a template that does not use OpenProject.
 
 ### Search
 
@@ -321,6 +333,10 @@ backend.add(
 // Optional: the work packages in the search
 backend.add(
   import('@kwkevinchan/backstage-plugin-search-backend-module-openproject'),
+);
+// Optional: show OpenProject refusal reasons directly on Scaffolder task pages
+backend.add(
+  import('@kwkevinchan/backstage-plugin-scaffolder-backend-module-openproject'),
 );
 ```
 
