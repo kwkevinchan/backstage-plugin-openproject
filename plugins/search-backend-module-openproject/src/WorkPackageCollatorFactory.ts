@@ -145,6 +145,9 @@ export class WorkPackageCollatorFactory implements DocumentCollatorFactory {
     const projects = new Map<number, IndexedProject>();
     for (let offset = 1, read = 0; ; offset++) {
       const page = await client.listProjects({
+        // An administrator sees the archived ones too, but no list of work
+        // packages takes them.
+        filters: [{ field: 'active', operator: '=', values: ['t'] }],
         sortBy: [['id', 'asc']],
         offset,
         pageSize: PAGE_SIZE,
