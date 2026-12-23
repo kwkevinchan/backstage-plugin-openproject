@@ -61,9 +61,7 @@ function Node(props: TreeProps & { node: ProjectTreeNode }) {
             {node.open} open
           </Text>
           {node.overdue > 0 && (
-            <Text variant="body-small" color="danger">
-              {node.overdue} overdue
-            </Text>
+            <span className={styles.overdue}>{node.overdue} overdue</span>
           )}
         </button>
       </div>

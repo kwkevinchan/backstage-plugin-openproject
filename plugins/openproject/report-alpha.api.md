@@ -18,6 +18,7 @@ import { OverridableExtensionDefinition } from '@backstage/frontend-plugin-api';
 import { OverridableFrontendPlugin } from '@backstage/frontend-plugin-api';
 import { ReactElement } from 'react';
 import { RouteRef } from '@backstage/frontend-plugin-api';
+import { SearchFilterResultTypeBlueprintParams } from '@backstage/plugin-search-react/alpha';
 
 // @alpha
 const _default: OverridableFrontendPlugin<
@@ -324,6 +325,23 @@ const _default: OverridableFrontendPlugin<
         routeRef?: RouteRef;
         filter?: string | FilterPredicate | ((entity: Entity) => boolean);
       };
+    }>;
+    'search-filter-result-type:openproject': OverridableExtensionDefinition<{
+      kind: 'search-filter-result-type';
+      name: undefined;
+      config: {};
+      configInput: {};
+      output: ExtensionDataRef<
+        {
+          value: string;
+          name: string;
+          icon: JSX_2.Element;
+        },
+        'search.filters.result-types.type',
+        {}
+      >;
+      inputs: {};
+      params: SearchFilterResultTypeBlueprintParams;
     }>;
   }
 >;

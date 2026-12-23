@@ -34,6 +34,8 @@ import {
   EntityCardBlueprint,
   EntityContentBlueprint,
 } from '@backstage/plugin-catalog-react/alpha';
+import { SearchFilterResultTypeBlueprint } from '@backstage/plugin-search-react/alpha';
+import { RiTaskLine } from '@remixicon/react';
 import { OpenProjectBackendClient, openProjectApiRef } from './api';
 import { hasOpenProjectSubprojects } from './hasOpenProjectSubprojects';
 import { isOpenProjectAvailable } from './isOpenProjectAvailable';
@@ -117,6 +119,15 @@ const entityContent = EntityContentBlueprint.makeWithOverrides({
     }),
 });
 
+const searchFilterResultType = SearchFilterResultTypeBlueprint.make({
+  disabled: true,
+  params: {
+    value: 'openproject',
+    name: 'OpenProject',
+    icon: <RiTaskLine size={16} aria-hidden />,
+  },
+});
+
 /**
  * Frontend plugin for OpenProject.
  *
@@ -140,5 +151,6 @@ export default createFrontendPlugin({
     subprojectsCard,
     entityContent,
     treeContent,
+    searchFilterResultType,
   ],
 });
