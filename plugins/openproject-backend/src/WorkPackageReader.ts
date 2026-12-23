@@ -19,6 +19,8 @@ import {
   type FilterOptions,
   halLink,
   halLinkId,
+  type HalPrincipal,
+  OpenProjectApiError,
   type OpenProjectFilter,
   type ProjectDto,
   type VersionProgress,
@@ -283,7 +285,7 @@ export class WorkPackageReader {
       async () => {
         const [types, assignees, versions] = await Promise.all([
           this.source.client.listTypes(project.id),
-          this.source.client.listAvailableAssignees(project.id),
+          this.listAssignees(project.id),
           this.getVersionsOf(project),
         ]);
         return {
@@ -297,6 +299,18 @@ export class WorkPackageReader {
         };
       },
     );
+  }
+
+  /** Nobody where the bot can only read, because OpenProject refuses it. */
+  private async listAssignees(projectId: number): Promise<HalPrincipal[]> {
+    try {
+      return await this.source.client.listAvailableAssignees(projectId);
+    } catch (error) {
+      if (error instanceof OpenProjectApiError && error.statusCode === 403) {
+        return [];
+      }
+      throw error;
+    }
   }
 
   private async getVersionsOf(project: ProjectDto) {

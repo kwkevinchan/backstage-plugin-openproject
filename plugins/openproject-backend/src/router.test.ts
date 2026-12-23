@@ -25,6 +25,7 @@ import {
 } from './__testUtils__/backend';
 import {
   collection,
+  FakeError,
   FakeOpenProject,
   type FakeRequest,
 } from './__testUtils__/FakeOpenProject';
@@ -125,6 +126,8 @@ function answer({ url }: FakeRequest): object | undefined {
   switch (url.pathname.slice('/api/v3'.length)) {
     case '/workspaces/api':
       return project(37, 'api');
+    case '/workspaces/public':
+      return project(39, 'public');
     case '/workspaces/web':
       return project(38, 'web');
     case '/projects':
@@ -137,6 +140,7 @@ function answer({ url }: FakeRequest): object | undefined {
       ]);
     case '/workspaces/37/types':
     case '/workspaces/38/types':
+    case '/workspaces/39/types':
       return collection([{ id: 4, name: 'Feature' }]);
     case '/workspaces/37/available_assignees':
       return collection([
@@ -171,7 +175,10 @@ function answer({ url }: FakeRequest): object | undefined {
           _links: { definingProject: { href: '/api/v3/projects/37' } },
         },
       ]);
+    case '/workspaces/39/available_assignees':
+      return new FakeError(403, { _type: 'Error', message: 'secret' });
     case '/workspaces/38/versions':
+    case '/workspaces/39/versions':
       return collection([]);
     case '/work_packages/92':
       return singleWorkPackage;
@@ -262,6 +269,7 @@ describe('routes', () => {
         component('unlinked'),
         annotated('api', 'api'),
         annotated('both', 'api,web'),
+        annotated('public', 'api,public'),
         annotated('web', 'web'),
         annotated('gone', 'gone'),
         {
@@ -429,6 +437,15 @@ describe('routes', () => {
         { id: 17, name: '2.0', sharedBy: 'Payments' },
       ],
     });
+  });
+
+  it('offers no assignees of a project that the bot can only read', async () => {
+    const { status, body } = await get('public/filter-options');
+
+    expect(status).toBe(200);
+    expect(body.types).toEqual([{ id: 4, name: 'Feature' }]);
+    // Those of the other project.
+    expect(body.assignees).toHaveLength(2);
   });
 
   it('reads everything about one work package', async () => {

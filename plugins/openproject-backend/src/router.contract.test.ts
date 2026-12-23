@@ -97,6 +97,7 @@ describeWithServer('routes with an OpenProject server', () => {
           },
         },
         annotated('suite', 'payment-api,payment-web'),
+        annotated('public', 'payment-api,marketing'),
         annotated('query', 'payment-api', {
           'openproject.org/query-id': String(query.id),
         }),
@@ -112,6 +113,15 @@ describeWithServer('routes with an OpenProject server', () => {
     const options = await get<FilterOptions>('suite/filter-options');
     return options[kind].find(item => item.name === name)!.id;
   };
+
+  it('offers the filters of a project that the bot can only read', async () => {
+    const { assignees } = await get<FilterOptions>('api/filter-options');
+
+    // The bot is not a member of the second project, which is public.
+    const options = await get<FilterOptions>('public/filter-options');
+    expect(assignees).not.toHaveLength(0);
+    expect(options.assignees).toEqual(assignees);
+  });
 
   it('counts the same as OpenProject', async () => {
     const summary = await get<WorkPackageSummary>('api/summary');
