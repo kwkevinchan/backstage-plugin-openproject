@@ -326,6 +326,7 @@ export class OpenProjectClient {
     comment: string,
     options: OpenProjectWriteOptions,
   ): Promise<HalActivity>;
+  createProject(input: OpenProjectProjectInput): Promise<HalProject>;
   createWorkPackage(
     projectId: number,
     input: OpenProjectWorkPackageInput,
@@ -443,6 +444,15 @@ export interface OpenProjectProjectEvent {
   instance: string;
   // (undocumented)
   projectId: number;
+}
+
+// @public
+export interface OpenProjectProjectInput {
+  description?: string;
+  identifier: string;
+  // (undocumented)
+  name: string;
+  parentId?: number;
 }
 
 // @public

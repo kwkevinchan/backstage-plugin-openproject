@@ -28,6 +28,7 @@ import {
 import { registerReadActions, registerWriteActions } from './actions';
 import { AuthorReader } from './author';
 import { OpenProjectSource } from './OpenProjectSource';
+import { ProjectCreator } from './ProjectCreator';
 import { ProjectTreeReader } from './ProjectTreeReader';
 import { createRouter } from './router';
 import { EntityScopeReader } from './scope';
@@ -94,16 +95,20 @@ export const openProjectPlugin = createBackendPlugin({
 
         let writes: WorkPackageWrites | undefined;
         if (write.enabled) {
+          const authors = new AuthorReader({
+            auth,
+            catalog,
+            allowedPlugins: write.allowedPlugins,
+          });
           writes = new WorkPackageWrites({
-            authors: new AuthorReader({
-              auth,
-              catalog,
-              allowedPlugins: write.allowedPlugins,
-            }),
+            authors,
             scopes,
             writer: new WorkPackageWriter(source, details),
           });
-          registerWriteActions(actionsRegistry, writes);
+          registerWriteActions(actionsRegistry, {
+            writes,
+            projects: new ProjectCreator(source, authors),
+          });
         }
 
         if (instance.webhookSecret) {
