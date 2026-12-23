@@ -30,6 +30,7 @@ import { AuthorReader } from './author';
 import { OpenProjectSource } from './OpenProjectSource';
 import { ProjectCreator } from './ProjectCreator';
 import { ProjectTreeReader } from './ProjectTreeReader';
+import { withRefusalLog } from './refusalLog';
 import { createRouter } from './router';
 import { EntityScopeReader } from './scope';
 import { createWebhookRouter } from './webhook';
@@ -91,7 +92,8 @@ export const openProjectPlugin = createBackendPlugin({
         const details = new WorkPackageDetailReader(source, {
           withAllowedStatuses: write.enabled,
         });
-        registerReadActions(actionsRegistry, { scopes, workPackages, details });
+        const registry = withRefusalLog(actionsRegistry);
+        registerReadActions(registry, { scopes, workPackages, details });
 
         let writes: WorkPackageWrites | undefined;
         if (write.enabled) {
@@ -105,7 +107,7 @@ export const openProjectPlugin = createBackendPlugin({
             scopes,
             writer: new WorkPackageWriter(source, details),
           });
-          registerWriteActions(actionsRegistry, {
+          registerWriteActions(registry, {
             writes,
             projects: new ProjectCreator(source, authors),
           });

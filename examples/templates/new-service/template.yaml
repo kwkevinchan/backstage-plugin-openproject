@@ -24,6 +24,9 @@ spec:
           title: Repository
           type: string
           ui:field: RepoUrlPicker
+          ui:options:
+            # The form offers only these hosts. Put your own here.
+            allowedHosts: [github.com]
   steps:
     - id: project
       name: Create the OpenProject project
