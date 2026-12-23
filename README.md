@@ -24,6 +24,7 @@ Backstage plugins that bring [OpenProject](https://www.openproject.org/) work pa
 - Shows the tree of projects below any entity, such as a system or the group of a department, with the numbers of each part and the work packages of the part that is chosen.
 - Creates work packages, adds comments and changes the status from the page of an entity, when this is turned on.
 - Offers actions to read and change work packages to other Backstage plugins and AI agents.
+- Lets a Scaffolder template create a project and its first work packages.
 
 The plugins use one OpenProject API token on the backend. What a user can see in Backstage follows their read access to the catalog entity.
 
@@ -200,11 +201,37 @@ The backend registers these in the actions registry of Backstage:
 | `openproject:create-work-package` | Creates one in a project of an entity                                          |
 | `openproject:add-comment`         | Adds a comment                                                                 |
 | `openproject:update-status`       | Changes the status, when the workflow allows it                                |
+| `openproject:create-project`      | Creates a project, only for a plugin such as the Scaffolder                    |
 
-They use the permissions of the caller in the catalog. The last three exist
+They use the permissions of the caller in the catalog. The last four exist
 only with `openproject.write.enabled`. A plugin that calls them without a user
 has to be in `allowedPlugins`; it can name the accountable person in
 `responsible`.
+
+`create-project` is only for plugins in `allowedPlugins`, also when they act
+for a user. There is no entity yet whose permissions could tell who may create
+a project, so whoever may run the template or the workflow may do it.
+
+### Scaffolder templates
+
+A template uses the actions as steps, with nothing else to install:
+
+```yaml
+# app-config.yaml
+backend:
+  actions:
+    pluginSources: [openproject]
+openproject:
+  write:
+    enabled: true
+    allowedPlugins: [scaffolder]
+```
+
+[examples/templates/new-service](examples/templates/new-service/template.yaml)
+creates a project, writes its identifier into the `catalog-info.yaml` of the
+new service, and creates a first work package. `create-work-package` finds the
+project through the entity, so it comes after `catalog:register`, and after a
+`debug:wait` of some seconds for the catalog to process the entity.
 
 ### Search
 
@@ -316,7 +343,14 @@ createApiFactory(
    accountable person, give the bot a **global** role with the permission
    _View users' mail addresses_, and the members the permission _Become
    assignee/responsible_.
-4. OpenProject hides from the bot what is outside its projects. A parent, a
+4. To create projects, add _Create projects_ to the global role. For a project
+   below another one, the role of the bot in the upper project needs _Create
+   subprojects_. The bot becomes a member of what it creates with the role in
+   _Administration → Projects → New project_ (_Role given to a non-admin user
+   who creates a project_). Make one for it with the permissions of step 3 and
+   the four that OpenProject asks for there: _View_ and _Edit project
+   attributes_, _View_ and _Manage members_. It needs a workflow too.
+5. OpenProject hides from the bot what is outside its projects. A parent, a
    child or a relation there does not appear in Backstage, and an author the
    bot shares no project with is an _Unknown user_.
 

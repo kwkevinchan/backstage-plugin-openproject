@@ -1,0 +1,10 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: ${{ values.name }}
+  annotations:
+    openproject.org/project: ${{ values.project }}
+spec:
+  type: service
+  lifecycle: experimental
+  owner: ${{ values.owner }}

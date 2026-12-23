@@ -121,6 +121,31 @@ describe('OpenProjectClient', () => {
     });
   });
 
+  it('creates a project, with and without one above it', async () => {
+    const { client, fetchMock } = setup(Response.json({ id: 1 }));
+    await client.createProject({ name: 'Shop', identifier: 'shop' });
+
+    const [address, { method, body }] = fetchMock.mock.calls[0];
+    expect(`${method} ${address}`).toBe(
+      'POST https://openproject.example.com/api/v3/projects',
+    );
+    expect(JSON.parse(String(body))).toEqual({
+      name: 'Shop',
+      identifier: 'shop',
+      _links: {},
+    });
+
+    const second = setup(Response.json({ id: 2 }));
+    await second.client.createProject({
+      name: 'Shop web',
+      identifier: 'shop-web',
+      parentId: 1,
+    });
+    expect(
+      JSON.parse(String(second.fetchMock.mock.calls[0][1].body)),
+    ).toMatchObject({ _links: { parent: { href: '/api/v3/projects/1' } } });
+  });
+
   it('creates and changes a work package', async () => {
     const { client, fetchMock } = setup(Response.json({ id: 1 }));
     await client.createWorkPackage(
