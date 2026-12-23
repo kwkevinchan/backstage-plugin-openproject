@@ -12,11 +12,13 @@ Backstage plugins that bring [OpenProject](https://www.openproject.org/) work pa
 | `@kwkevinchan/backstage-plugin-openproject-backend`                | Backend routes, permission checks, caching, actions and webhook handling            |
 | `@kwkevinchan/backstage-plugin-openproject`                        | Frontend: entity overview card, work package table, details drawer and project tree |
 | `@kwkevinchan/backstage-plugin-catalog-backend-module-openproject` | Catalog provider that imports OpenProject projects as `Resource` entities           |
+| `@kwkevinchan/backstage-plugin-search-backend-module-openproject`  | Search collator that indexes the work packages                                      |
 
 ## Features
 
 - Shows the work packages of OpenProject projects on any catalog entity with the `openproject.org/project` annotation: the numbers by status on the overview, and a tab with a filtered, paged table.
 - Opens a work package next to the table, with its description, latest activity, parent, children and relations. The address of the page leads to the same work package.
+- Finds work packages in the search of Backstage, by number or subject.
 - Imports the projects of OpenProject into the catalog as Resources, with their subprojects and with the entities that name them. The page of a project shows the numbers of its subprojects.
 - Creates work packages, adds comments and changes the status from the page of an entity, when this is turned on.
 - Offers actions to read and change work packages to other Backstage plugins and AI agents.
@@ -188,6 +190,30 @@ only with `openproject.write.enabled`. A plugin that calls them without a user
 has to be in `allowedPlugins`; it can name the accountable person in
 `responsible`.
 
+### Search
+
+The search module indexes the number, subject, type and status of the work
+packages. A search for `OP#1234` or for words of the subject leads to the page
+of the project with the work package open. Users find only what belongs to
+projects that they can read in the catalog, so the module needs the import of
+the projects. Work packages of projects that are not imported are left out.
+
+```yaml
+openproject:
+  search:
+    closedWithinDays: 90 # default
+search:
+  collators:
+    openproject:
+      schedule: # default: every 10 minutes
+        frequency: { minutes: 10 }
+        timeout: { minutes: 15 }
+```
+
+The index has all open work packages, and the closed ones that changed in the
+last `closedWithinDays` days. OpenProject does not tell when a work package was
+closed, so a comment on an old one brings it back for that time.
+
 ## Installation
 
 Add the backend plugin:
@@ -198,6 +224,10 @@ backend.add(import('@kwkevinchan/backstage-plugin-openproject-backend'));
 // Optional: the projects in the catalog
 backend.add(
   import('@kwkevinchan/backstage-plugin-catalog-backend-module-openproject'),
+);
+// Optional: the work packages in the search
+backend.add(
+  import('@kwkevinchan/backstage-plugin-search-backend-module-openproject'),
 );
 ```
 
