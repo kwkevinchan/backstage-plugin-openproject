@@ -23,10 +23,6 @@ Backstage plugins that bring [OpenProject](https://www.openproject.org/) work pa
 - Creates work packages, adds comments and changes the status from the page of an entity, when this is turned on.
 - Offers actions to read and change work packages to other Backstage plugins and AI agents.
 
-## Planned features
-
-- Search collator for work packages.
-
 The plugins use one OpenProject API token on the backend. What a user can see in Backstage follows their read access to the catalog entity.
 
 Targets OpenProject 17 (Community edition) and Backstage 1.56.
