@@ -24,12 +24,18 @@ import {
 import { createServiceFactory } from '@backstage/backend-plugin-api';
 import type { Entity } from '@backstage/catalog-model';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
+import { ConfigReader } from '@backstage/config';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import type { IndexableDocument } from '@backstage/plugin-search-common';
 import searchPlugin from '@backstage/plugin-search-backend';
+import {
+  OpenProjectClient,
+  readOpenProjectConfig,
+} from '@kwkevinchan/backstage-plugin-openproject-common';
 import request from 'supertest';
 import searchModuleOpenProject from '.';
+import { WorkPackageCollatorFactory } from './WorkPackageCollatorFactory';
 
 /**
  * Indexes the work packages of the OpenProject test server into a real
@@ -165,5 +171,28 @@ describeWithServer('the search with an OpenProject server', () => {
     expect(await titles('checkout')).toContain(
       'Show card errors in the checkout',
     );
+  });
+
+  it('goes on with an archived project, which an administrator can see', async () => {
+    const config = readOpenProjectConfig(
+      new ConfigReader({
+        openproject: {
+          instances: [{ baseUrl, token: 'local-development-admin-token' }],
+        },
+      }),
+    );
+    const factory = new WorkPackageCollatorFactory({
+      auth: mockServices.auth(),
+      catalog: catalogServiceMock({
+        entities: [project('payment-api'), project('old-shop')],
+      }),
+      client: new OpenProjectClient(config.instance),
+      config,
+      logger: mockServices.logger.mock(),
+    });
+
+    const documents: IndexableDocument[] = [];
+    for await (const item of await factory.getCollator()) documents.push(item);
+    expect(documents).not.toHaveLength(0);
   });
 });

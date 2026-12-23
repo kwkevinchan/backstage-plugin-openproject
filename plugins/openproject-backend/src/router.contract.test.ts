@@ -546,3 +546,36 @@ describeWithServer('routes with an OpenProject server', () => {
     });
   });
 });
+
+describeWithServer(
+  'an archived project, with an administrator as the bot',
+  () => {
+    let server: Server;
+
+    beforeAll(async () => {
+      const backend = await startOpenProjectBackend({
+        instance: { baseUrl: baseUrl!, token: 'local-development-admin-token' },
+        entities: [
+          projectResource('payment-api', 'old-shop'),
+          projectResource('old-shop'),
+        ],
+      });
+      server = backend.server as unknown as Server;
+    });
+
+    it.each([
+      'work-packages?includeSubprojects=true',
+      'summary?includeSubprojects=true',
+      'filter-options?includeSubprojects=true',
+      'versions?includeSubprojects=true',
+      'tree',
+      'work-packages?tree=true',
+    ])('does not break %s of the project above', async path => {
+      const { status } = await request(server)
+        .get(`/api/openproject/entity/resource/default/payment-api/${path}`)
+        .set('authorization', mockCredentials.user.header());
+
+      expect(status).toBe(200);
+    });
+  },
+);

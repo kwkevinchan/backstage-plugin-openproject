@@ -24,6 +24,7 @@ import { collection, FakeOpenProject } from './__testUtils__/FakeOpenProject';
 const SECRET = 'shared-secret';
 const project = {
   _type: 'Project',
+  active: true,
   id: 37,
   identifier: 'api',
   name: 'API',

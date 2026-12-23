@@ -31,6 +31,7 @@ import {
 } from './__testUtils__/FakeOpenProject';
 
 const project = (id: number, identifier: string) => ({
+  active: true,
   _type: 'Project',
   id,
   identifier,
@@ -128,6 +129,10 @@ function answer({ url }: FakeRequest): object | undefined {
       return project(37, 'api');
     case '/workspaces/public':
       return project(39, 'public');
+    case '/workspaces/closed':
+      return project(40, 'closed');
+    case '/workspaces/archived':
+      return { ...project(41, 'archived'), active: false };
     case '/workspaces/web':
       return project(38, 'web');
     case '/projects':
@@ -176,6 +181,9 @@ function answer({ url }: FakeRequest): object | undefined {
         },
       ]);
     case '/workspaces/39/available_assignees':
+    case '/workspaces/40/types':
+    case '/workspaces/40/versions':
+    case '/workspaces/40/available_assignees':
       return new FakeError(403, { _type: 'Error', message: 'secret' });
     case '/workspaces/38/versions':
     case '/workspaces/39/versions':
@@ -270,6 +278,25 @@ describe('routes', () => {
         annotated('api', 'api'),
         annotated('both', 'api,web'),
         annotated('public', 'api,public'),
+        annotated('without', 'api,closed'),
+        annotated('closed', 'closed'),
+        annotated('archived', 'archived'),
+        {
+          ...annotated('parent-of-archived', 'api'),
+          relations: [
+            { type: 'trackedIn', targetRef: 'resource:default/above-archived' },
+          ],
+        },
+        projectResource('above-archived', 'archived'),
+        projectResource('archived'),
+        {
+          ...annotated('parent-of-wrong', 'api'),
+          relations: [
+            { type: 'trackedIn', targetRef: 'resource:default/above-wrong' },
+          ],
+        },
+        projectResource('above-wrong', '12'),
+        projectResource('12'),
         annotated('web', 'web'),
         annotated('gone', 'gone'),
         {
@@ -446,6 +473,41 @@ describe('routes', () => {
     expect(body.types).toEqual([{ id: 4, name: 'Feature' }]);
     // Those of the other project.
     expect(body.assignees).toHaveLength(2);
+  });
+
+  it('leaves a project without work packages out of the options', async () => {
+    const { status, body } = await get('without/filter-options');
+
+    expect(status).toBe(200);
+    expect(body.types).toEqual([{ id: 4, name: 'Feature' }]);
+    expect(body.versions).toHaveLength(3);
+    expect((await get('without/versions')).body).toHaveLength(2);
+    // With nothing else to show, the reason is worth more than an empty page.
+    expect((await get('closed/filter-options')).status).toBe(502);
+    expect((await get('closed/versions')).status).toBe(502);
+  });
+
+  it('leaves out an archived subproject, which an administrator can see', async () => {
+    const { status } = await get(
+      'parent-of-archived/work-packages?includeSubprojects=true',
+    );
+
+    expect(status).toBe(200);
+    expect(JSON.parse(lastList().get('filters')!)[0].project.values).toEqual([
+      '37',
+    ]);
+    expect((await get('archived/work-packages')).status).toBe(404);
+  });
+
+  it('leaves out a subproject with wrong annotations', async () => {
+    const { status } = await get(
+      'parent-of-wrong/work-packages?includeSubprojects=true',
+    );
+
+    expect(status).toBe(200);
+    expect(JSON.parse(lastList().get('filters')!)[0].project.values).toEqual([
+      '37',
+    ]);
   });
 
   it('reads everything about one work package', async () => {

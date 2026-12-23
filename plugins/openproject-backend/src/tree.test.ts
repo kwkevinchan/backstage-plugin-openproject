@@ -34,6 +34,7 @@ const PROJECTS = [
   { id: 39, identifier: 'other', open: 5, late: 5 },
 ].map(project => ({
   _type: 'Project',
+  active: true,
   name: project.identifier.toUpperCase(),
   _links: {},
   ...project,
