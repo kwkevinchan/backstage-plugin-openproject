@@ -2,6 +2,10 @@
 
 Frontend plugin for the legacy and the new (`/alpha`) frontend system.
 
+```sh
+yarn --cwd packages/app add @kwkevinchan/backstage-plugin-openproject
+```
+
 It needs `@kwkevinchan/backstage-plugin-openproject-backend` in the backend.
 
 > **Acknowledgement:** The entity card and the work package table follow the
@@ -9,4 +13,4 @@ It needs `@kwkevinchan/backstage-plugin-openproject-backend` in the backend.
 > Thank you to the Roadie team.
 
 See the [README of the repository](https://github.com/kwkevinchan/backstage-plugin-openproject#readme)
-for the configuration and the state of the project.
+for the installation and the configuration.

@@ -5,6 +5,10 @@ projects that are in the catalog. It needs
 `@kwkevinchan/backstage-plugin-catalog-backend-module-openproject`, which
 imports the projects.
 
+```sh
+yarn --cwd packages/backend add @kwkevinchan/backstage-plugin-search-backend-module-openproject
+```
+
 ```ts
 // packages/backend/src/index.ts
 backend.add(
@@ -13,4 +17,4 @@ backend.add(
 ```
 
 See the [README of the repository](https://github.com/kwkevinchan/backstage-plugin-openproject#readme)
-for the configuration and the state of the project.
+for the installation and the configuration.

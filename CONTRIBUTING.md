@@ -74,3 +74,34 @@ The smoke test drives a real browser against the development apps
 depends on no other package of this repository than `openproject-common`.
 The client runs in Node.js: the frontend talks to the backend plugin only and
 never sees the API token.
+
+## Releasing
+
+The maintainer releases from `main`, with
+[changesets](https://github.com/changesets/changesets). Each package has its
+own version.
+
+1. `yarn changeset version` raises the versions and writes the changelogs. Then
+   run `yarn install`, and open a pull request with the result.
+2. On the merged `main`, run the **Release** workflow
+   (`.github/workflows/release.yml`) with `dry_run: true`. It runs all checks
+   and lists the files of each package. It does not publish.
+3. Run the workflow again with `dry_run: false`. It runs the same checks,
+   publishes the packages with provenance and pushes one tag for each package.
+   When a run stops halfway, wait until npm lists the packages that it
+   published, then start a new run. It skips the versions that are on npm.
+
+The workflow uses the `npm-release` environment of the repository. The
+environment needs the maintainer as a required reviewer, and allows only `main`.
+Create it before the first run, because GitHub otherwise creates it without
+protection.
+
+- **A package that is on npm** publishes through
+  [Trusted Publishing](https://docs.npmjs.com/trusted-publishers). On npmjs.com,
+  the package needs a GitHub Actions publisher for this repository, the workflow
+  `release.yml` and the environment `npm-release`, with `npm publish` allowed.
+- **A new package** cannot have a publisher before its first release. For that
+  release, add a short-lived granular token as the secret `NPM_TOKEN` of the
+  environment. The token needs read and write access to the `@kwkevinchan`
+  scope, and must bypass two-factor authentication. Then set up Trusted
+  Publishing for the package and delete the token.
