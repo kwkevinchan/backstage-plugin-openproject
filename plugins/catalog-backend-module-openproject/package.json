@@ -1,6 +1,6 @@
 {
   "name": "@kwkevinchan/backstage-plugin-catalog-backend-module-openproject",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Backstage catalog backend module that imports OpenProject projects as Resource entities",
   "license": "Apache-2.0",
   "keywords": [
