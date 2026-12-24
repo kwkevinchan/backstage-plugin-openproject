@@ -4,6 +4,13 @@ Backstage plugins that bring [OpenProject](https://www.openproject.org/) work pa
 
 > **Status:** under development. Nothing is published to npm yet.
 
+> **Acknowledgements:** This project stands on the design of two Backstage
+> plugins for Jira. The entity card and the work package table follow
+> [Roadie's Jira plugin](https://github.com/RoadieHQ/roadie-backstage-plugins/tree/main/plugins/frontend/backstage-plugin-jira),
+> and the backend structure follows
+> [Axis Communications' jira-dashboard](https://github.com/AxisCommunications/backstage-plugins/tree/main/plugins/jira-dashboard-backend).
+> Thank you to both teams.
+
 ## Packages
 
 | Package                                                               | Purpose                                                                                     |

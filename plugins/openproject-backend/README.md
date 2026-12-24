@@ -7,5 +7,9 @@ Backend plugin `openproject`: reads OpenProject for the frontend plugin.
 backend.add(import('@kwkevinchan/backstage-plugin-openproject-backend'));
 ```
 
+> **Acknowledgement:** The structure of this plugin follows the design of
+> [Axis Communications' jira-dashboard](https://github.com/AxisCommunications/backstage-plugins/tree/main/plugins/jira-dashboard-backend).
+> Thank you to the Axis team.
+
 See the [README of the repository](https://github.com/kwkevinchan/backstage-plugin-openproject#readme)
 for the configuration and the state of the project.
