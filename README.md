@@ -2,8 +2,6 @@
 
 Backstage plugins that bring [OpenProject](https://www.openproject.org/) work packages into Backstage.
 
-> **Status:** under development. Nothing is published to npm yet.
-
 > **Acknowledgements:** This project stands on the design of two Backstage
 > plugins for Jira. The entity card and the work package table follow
 > [Roadie's Jira plugin](https://github.com/RoadieHQ/roadie-backstage-plugins/tree/main/plugins/frontend/backstage-plugin-jira),
@@ -328,7 +326,19 @@ index is built; the counts return once work packages are indexed.
 
 ## Installation
 
-Add the backend plugin:
+Install the backend plugin, and the optional modules that you want:
+
+```sh
+yarn --cwd packages/backend add @kwkevinchan/backstage-plugin-openproject-backend
+# Optional: the projects in the catalog
+yarn --cwd packages/backend add @kwkevinchan/backstage-plugin-catalog-backend-module-openproject
+# Optional: the work packages in the search
+yarn --cwd packages/backend add @kwkevinchan/backstage-plugin-search-backend-module-openproject
+# Optional: show OpenProject refusal reasons directly on Scaffolder task pages
+yarn --cwd packages/backend add @kwkevinchan/backstage-plugin-scaffolder-backend-module-openproject
+```
+
+Add them to the backend:
 
 ```ts
 // packages/backend/src/index.ts
@@ -345,6 +355,12 @@ backend.add(
 backend.add(
   import('@kwkevinchan/backstage-plugin-scaffolder-backend-module-openproject'),
 );
+```
+
+Install the frontend plugin:
+
+```sh
+yarn --cwd packages/app add @kwkevinchan/backstage-plugin-openproject
 ```
 
 In an app with the new frontend system, add

@@ -1,6 +1,6 @@
 {
   "name": "@kwkevinchan/backstage-plugin-scaffolder-backend-module-openproject",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Backstage scaffolder backend module that forwards OpenProject write actions with full error messages",
   "license": "Apache-2.0",
   "keywords": [

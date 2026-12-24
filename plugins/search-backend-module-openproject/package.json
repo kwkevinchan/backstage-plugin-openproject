@@ -1,6 +1,6 @@
 {
   "name": "@kwkevinchan/backstage-plugin-search-backend-module-openproject",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Backstage search backend module that indexes OpenProject work packages",
   "license": "Apache-2.0",
   "keywords": [

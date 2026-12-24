@@ -1,6 +1,6 @@
 {
   "name": "@kwkevinchan/backstage-plugin-openproject-common",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Shared types, annotation helpers, configuration reader and API client of the Backstage plugins for OpenProject",
   "license": "Apache-2.0",
   "keywords": [
