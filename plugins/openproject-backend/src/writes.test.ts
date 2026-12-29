@@ -325,6 +325,40 @@ describe('writes', () => {
       expect(body._links.type.href).toBe('/api/v3/types/1');
     });
 
+    describe('in a project without the type Task', () => {
+      beforeEach(() => {
+        override = ({ url }) =>
+          url.pathname.endsWith('/types')
+            ? collection([
+                { id: 1, name: '任務' },
+                { id: 7, name: '錯誤' },
+              ])
+            : undefined;
+      });
+
+      it('leaves the type to OpenProject', async () => {
+        const { status } = await send('post', 'api/work-packages', {
+          subject: 'x',
+        });
+
+        expect(status).toBe(201);
+        expect(written()[0].body._links).not.toHaveProperty('type');
+      });
+
+      it('still refuses Task when asked for it', async () => {
+        const { status, body } = await send('post', 'api/work-packages', {
+          subject: 'x',
+          type: 'Task',
+        });
+
+        expect(status).toBe(400);
+        expect(body.error.message).toContain(
+          "does not use the type 'Task'. It has: 任務, 錯誤",
+        );
+        expect(written()).toEqual([]);
+      });
+    });
+
     it('goes on without an accountable person that OpenProject does not know', async () => {
       const { body } = await send(
         'post',

@@ -131,7 +131,9 @@ export function createOpenProjectWriteActions(
               .string()
               .min(1)
               .optional()
-              .describe('Name of a type that the project uses. Default: Task'),
+              .describe(
+                'Name of a type that the project uses. Default: Task, or what OpenProject chooses when the project has no Task',
+              ),
           dueDate: z =>
             z
               .string()
