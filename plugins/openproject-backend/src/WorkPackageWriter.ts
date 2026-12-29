@@ -82,7 +82,7 @@ export class WorkPackageWriter {
   ): Promise<CreateWorkPackageResult> {
     const project = await this.projectFor(scope, request.project);
     const [typeId, responsibleId] = await Promise.all([
-      this.findType(project, request.type ?? DEFAULT_TYPE),
+      this.findType(project, request.type),
       this.findMember(project, author.email),
     ]);
     const input: OpenProjectWorkPackageInput = {
@@ -198,20 +198,27 @@ export class WorkPackageWriter {
     return { ...scope, projects: [project] };
   }
 
-  /** OpenProject takes an unknown type without an error. */
-  private async findType(project: ProjectDto, name: string): Promise<number> {
+  /**
+   * OpenProject takes an unknown type without an error. Without a name, a
+   * project that does not have the default type leaves the choice to
+   * OpenProject: the names of the types depend on its language.
+   */
+  private async findType(
+    project: ProjectDto,
+    name: string | undefined,
+  ): Promise<number | undefined> {
     const types = await this.read(() =>
       this.source.client.listTypes(project.id),
     );
-    const type = findByName(types, name);
-    if (!type) {
+    const type = findByName(types, name ?? DEFAULT_TYPE);
+    if (!type && name !== undefined) {
       throw new InputError(
         `Project '${
           project.identifier
         }' does not use the type '${name}'. It has: ${namesOf(types)}`,
       );
     }
-    return type.id;
+    return type?.id;
   }
 
   /** Only a certain match counts: the search finds parts of an address too. */

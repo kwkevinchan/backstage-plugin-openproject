@@ -150,7 +150,10 @@ export interface CreateWorkPackageRequest {
   subject: string;
   /** Markdown */
   description?: string;
-  /** Name of a type that the project uses. Default: Task */
+  /**
+   * Name of a type that the project uses. Default: Task, or what OpenProject
+   * chooses when the project has no Task
+   */
   type?: string;
   /** YYYY-MM-DD */
   dueDate?: string;

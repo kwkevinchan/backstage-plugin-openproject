@@ -38,7 +38,9 @@ export const createWorkPackageSchema = z.object({
     .string()
     .min(1)
     .optional()
-    .describe('Name of a type that the project uses. Default: Task'),
+    .describe(
+      'Name of a type that the project uses. Default: Task, or what OpenProject chooses when the project has no Task',
+    ),
   dueDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD')
