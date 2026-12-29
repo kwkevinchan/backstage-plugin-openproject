@@ -16,6 +16,7 @@
 
 import useAsync from 'react-use/esm/useAsync';
 import { useApi } from '@backstage/core-plugin-api';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import {
   Alert,
@@ -29,9 +30,12 @@ import {
 } from '@backstage/ui';
 import type { VersionProgress } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { openProjectApiRef } from '../api';
+import { openProjectTranslationRef } from '../translation';
+import { describeError } from './describeError';
 import styles from './versions.module.css';
 
 function Version({ version }: { version: VersionProgress }) {
+  const { t } = useTranslationRef(openProjectTranslationRef);
   const { name, sharedBy, open, closed, url } = version;
   const total = open + closed;
   return (
@@ -49,7 +53,9 @@ function Version({ version }: { version: VersionProgress }) {
           )}
         </span>
         <Text variant="body-small" color="secondary">
-          {total === 0 ? 'No work packages' : `${closed} of ${total} closed`}
+          {total === 0
+            ? t('versionsCard.emptyVersion')
+            : `${closed} of ${total} closed`}
         </Text>
       </Flex>
       <div
@@ -70,6 +76,7 @@ function Version({ version }: { version: VersionProgress }) {
 export function VersionsCard() {
   const { entity } = useEntity();
   const api = useApi(openProjectApiRef);
+  const { t } = useTranslationRef(openProjectTranslationRef);
   const { value, loading, error } = useAsync(
     () => api.getVersions(entity),
     [api, entity],
@@ -87,11 +94,11 @@ export function VersionsCard() {
           <Alert
             status="danger"
             icon
-            title="The versions could not be read"
-            description={error.message}
+            title={t('versionsCard.readError')}
+            description={describeError(t, error)}
           />
         )}
-        {value?.length === 0 && <Text>No version is open.</Text>}
+        {value?.length === 0 && <Text>{t('versionsCard.empty')}</Text>}
         <ul className={styles.versions}>
           {value?.map(version => (
             <Version key={version.id} version={version} />

@@ -21,6 +21,7 @@ import {
   stringifyEntityRef,
 } from '@backstage/catalog-model';
 import { useApi, useRouteRef } from '@backstage/core-plugin-api';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   catalogApiRef,
   entityRouteParams,
@@ -43,7 +44,9 @@ import {
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { openProjectApiRef } from '../api';
 import { catalogIndexRouteRef } from '../routes';
+import { openProjectTranslationRef } from '../translation';
 import { Counts } from './Counts';
+import { describeError } from './describeError';
 import styles from './drawer.module.css';
 
 const MAX_ROWS = 20;
@@ -58,6 +61,7 @@ const CATALOG_FILTER = new URLSearchParams({
 
 function SubprojectRow({ entity }: { entity: Entity }) {
   const api = useApi(openProjectApiRef);
+  const { t } = useTranslationRef(openProjectTranslationRef);
   const entityRoute = useRouteRef(entityRouteRef);
   const { value, loading, error } = useAsync(
     () => api.getSummary(entity),
@@ -74,10 +78,12 @@ function SubprojectRow({ entity }: { entity: Entity }) {
         {loading && <Skeleton width={240} height={20} />}
         {error && (
           <Text variant="body-small" color="danger">
-            {error.message}
+            {describeError(t, error)}
           </Text>
         )}
-        {value && <Counts summary={value} emptyText="No work packages" />}
+        {value && (
+          <Counts summary={value} emptyText={t('subprojectsCard.empty')} />
+        )}
       </Flex>
     </li>
   );
@@ -87,6 +93,7 @@ function SubprojectRow({ entity }: { entity: Entity }) {
 export function SubprojectsCard() {
   const { entity } = useEntity();
   const catalogApi = useApi(catalogApiRef);
+  const { t } = useTranslationRef(openProjectTranslationRef);
   const catalogIndex = useRouteRef(catalogIndexRouteRef);
   const { value, loading, error } = useAsync(async () => {
     const entityRefs = (entity.relations ?? [])
@@ -117,8 +124,8 @@ export function SubprojectsCard() {
           <Alert
             status="danger"
             icon
-            title="The subprojects could not be read"
-            description={error.message}
+            title={t('subprojectsCard.readError')}
+            description={describeError(t, error)}
           />
         )}
         <Flex direction="column" gap="3">

@@ -22,6 +22,7 @@ import type {
   StatusDto,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { halLink } from '@kwkevinchan/backstage-plugin-openproject-common';
+import { withCode } from './errors';
 import type { ListQuery, StatusFilter } from './listQuery';
 
 /** The filters and the order of a saved query. */
@@ -85,8 +86,12 @@ function restrictIds(
     case '!*':
       return [];
     default:
-      throw new InputError(
-        `The saved query filters ${field} with '${operator}', which cannot be combined with another ${field} filter`,
+      throw withCode(
+        new InputError(
+          `The saved query filters ${field} with '${operator}', which cannot be combined with another ${field} filter`,
+        ),
+        'filter_in_query',
+        { field, operator },
       );
   }
 }
@@ -130,8 +135,11 @@ export function buildFilters(options: {
   }
   if (query.overdue) {
     if (!canFilterOverdue(saved)) {
-      throw new InputError(
-        'The saved query filters by due date itself, so it cannot be limited to overdue work packages',
+      throw withCode(
+        new InputError(
+          'The saved query filters by due date itself, so it cannot be limited to overdue work packages',
+        ),
+        'due_date_in_query',
       );
     }
     wanted.set(

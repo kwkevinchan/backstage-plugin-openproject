@@ -22,6 +22,7 @@ import type {
 import { parseEntityRef, type UserEntity } from '@backstage/catalog-model';
 import { InputError, NotAllowedError } from '@backstage/errors';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
+import { withCode } from './errors';
 
 /** Who is behind a write. In OpenProject the bot does all of them. */
 export interface Author {
@@ -67,7 +68,10 @@ export class AuthorReader {
       return { label: name, email };
     }
     if (!auth.isPrincipal(credentials, 'service')) {
-      throw new NotAllowedError('Sign in to change work packages');
+      throw withCode(
+        new NotAllowedError('Sign in to change work packages'),
+        'sign_in_required',
+      );
     }
 
     const plugin = this.checkPlugin(credentials.principal);

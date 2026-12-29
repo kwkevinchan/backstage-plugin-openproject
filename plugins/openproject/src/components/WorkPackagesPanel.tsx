@@ -18,13 +18,16 @@ import { useMemo, useState } from 'react';
 import useAsync from 'react-use/esm/useAsync';
 import type { Entity } from '@backstage/catalog-model';
 import { useApi } from '@backstage/core-plugin-api';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { Alert, Flex, Link, Text } from '@backstage/ui';
 import type {
   CreateWorkPackageResult,
   ProjectTreeNode,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { openProjectApiRef, type ProjectScope } from '../api';
+import { openProjectTranslationRef } from '../translation';
 import { CreateWorkPackage } from './CreateWorkPackage';
+import { describeError } from './describeError';
 import { FilterBar } from './FilterBar';
 import { toBackendQuery, useListState, useOpenWorkPackage } from './listState';
 import styles from './drawer.module.css';
@@ -47,6 +50,7 @@ export function WorkPackagesPanel(props: {
   const { entity, node, onChange } = props;
   const { link } = useEntityOpenProject();
   const api = useApi(openProjectApiRef);
+  const { t } = useTranslationRef(openProjectTranslationRef);
   const [state, update] = useListState();
   const opened = useOpenWorkPackage();
   const canWrite = useWriteEnabled();
@@ -114,13 +118,13 @@ export function WorkPackagesPanel(props: {
           icon
           title={
             <Link href={opened.hrefOf(created.id)}>
-              Work package #{created.id} was created
+              {t('workPackagesPanel.created', { id: String(created.id) })}
             </Link>
           }
           description={
             created.responsibleSet
               ? undefined
-              : 'Nobody is accountable for it, because OpenProject does not know you in this project.'
+              : t('workPackagesPanel.nobodyAccountable')
           }
         />
       )}
@@ -128,7 +132,7 @@ export function WorkPackagesPanel(props: {
         <Alert
           status="info"
           icon
-          title={`Showing the OpenProject query #${queryId}. The filters narrow its result.`}
+          title={t('workPackagesPanel.query', { id: String(queryId) })}
         />
       )}
       <div className={styles.withDrawer}>
@@ -144,8 +148,8 @@ export function WorkPackagesPanel(props: {
             <Alert
               status="danger"
               icon
-              title="The work packages could not be read"
-              description={error.message}
+              title={t('workPackagesPanel.readError')}
+              description={describeError(t, error)}
             />
           ) : (
             <WorkPackagesTable

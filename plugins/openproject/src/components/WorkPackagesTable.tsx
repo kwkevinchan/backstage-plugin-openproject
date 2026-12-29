@@ -15,6 +15,7 @@
  */
 
 import { useMemo } from 'react';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   Cell,
   CellText,
@@ -27,6 +28,7 @@ import type {
   WorkPackageDto,
   WorkPackagePage,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
+import { openProjectTranslationRef } from '../translation';
 import { formatDuration, formatTime } from './format';
 import { PAGE_SIZES, useOpenWorkPackage } from './listState';
 import { StatusLabel } from './StatusLabel';
@@ -175,6 +177,7 @@ export function WorkPackagesTable(props: {
   onPageSizeChange: (pageSize: number) => void;
 }) {
   const { page, isPending, showProject, onPageChange } = props;
+  const { t } = useTranslationRef(openProjectTranslationRef);
   const columnConfig = useMemo(
     () =>
       columns.filter(
@@ -191,7 +194,7 @@ export function WorkPackagesTable(props: {
       data={page?.items}
       isPending={isPending && !page}
       isStale={isPending && Boolean(page)}
-      emptyState={<Text>No work packages match the filters.</Text>}
+      emptyState={<Text>{t('workPackagesTable.empty')}</Text>}
       pagination={{
         type: 'page',
         // The table counts rows from 0, the backend pages from 1.

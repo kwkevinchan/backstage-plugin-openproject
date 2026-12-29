@@ -19,6 +19,7 @@ import { OverridableFrontendPlugin } from '@backstage/frontend-plugin-api';
 import { ReactElement } from 'react';
 import { RouteRef } from '@backstage/frontend-plugin-api';
 import { SearchFilterResultTypeBlueprintParams } from '@backstage/plugin-search-react/alpha';
+import { TranslationRef } from '@backstage/frontend-plugin-api';
 
 // @alpha
 const _default: OverridableFrontendPlugin<
@@ -346,6 +347,51 @@ const _default: OverridableFrontendPlugin<
   }
 >;
 export default _default;
+
+// @alpha
+export const openProjectTranslationRef: TranslationRef<
+  'plugin.openproject',
+  {
+    readonly 'activityList.readError': 'The activity could not be read';
+    readonly 'commentForm.description': 'Markdown. OpenProject shows the account of Backstage as the author, and your name above the comment.';
+    readonly 'createWorkPackage.maybeCreated': 'The work package may have been created';
+    readonly 'createWorkPackage.notCreated': 'The work package was not created';
+    readonly 'createWorkPackage.projectsReadError': 'The projects could not be read';
+    readonly 'filterBar.staleOption': '#{{id}} (not in these projects)';
+    readonly 'overviewCard.readError': 'The work packages could not be read';
+    readonly 'overviewCard.empty': 'This project has no work packages yet.';
+    readonly 'overviewCard.emptyQuery': 'The OpenProject query #{{id}} finds no work packages.';
+    readonly 'projectTree.readError': 'The project tree could not be read';
+    readonly 'projectTree.empty': 'Nothing here leads to an OpenProject project that you can see.';
+    readonly 'projectTree.tooManyTitle': 'Too many projects for a list';
+    readonly 'projectTree.tooManyDescription': 'Choose a part of the tree to see its work packages.';
+    readonly 'subprojectsCard.readError': 'The subprojects could not be read';
+    readonly 'subprojectsCard.empty': 'No work packages';
+    readonly 'versionsCard.readError': 'The versions could not be read';
+    readonly 'versionsCard.empty': 'No version is open.';
+    readonly 'versionsCard.emptyVersion': 'No work packages';
+    readonly 'workPackageDrawer.readError': 'The work package could not be read';
+    readonly 'workPackageDrawer.noDescription': 'No description.';
+    readonly 'workPackageDrawer.notFoundTitle': 'Not found';
+    readonly 'workPackageDrawer.notFoundDescription': 'There is no work package #{{id}} in the projects of this entity.';
+    readonly 'workPackagesPanel.readError': 'The work packages could not be read';
+    readonly 'workPackagesPanel.created': 'Work package #{{id}} was created';
+    readonly 'workPackagesPanel.nobodyAccountable': 'Nobody is accountable for it, because OpenProject does not know you in this project.';
+    readonly 'workPackagesPanel.query': 'Showing the OpenProject query #{{id}}. The filters narrow its result.';
+    readonly 'workPackagesTable.empty': 'No work packages match the filters.';
+    readonly 'writeError.noAnswer': 'There was no answer, so the change may have been made. Check the work packages before you send it again.';
+    readonly 'backendError.accountRefused': 'OpenProject refused the account of Backstage';
+    readonly 'backendError.changeRefused': 'OpenProject refused the change';
+    readonly 'backendError.dueDateInQuery': 'The saved query filters by due date itself, so it cannot be limited to overdue work packages';
+    readonly 'backendError.filterInQuery': "The saved query filters {{field}} with '{{operator}}', which cannot be combined with another {{field}} filter";
+    readonly 'backendError.notFound': 'Not found in OpenProject';
+    readonly 'backendError.signInRequired': 'Sign in to change work packages';
+    readonly 'backendError.statusNotAllowed': "Work package #{{id}} cannot get the status '{{status}}'. Possible now: {{allowed}}";
+    readonly 'backendError.statusNotAllowedNone': "Work package #{{id}} cannot get the status '{{status}}'. Possible now: none";
+    readonly 'backendError.unconfirmed': 'OpenProject did not confirm the change, so it may have been made. Check the work packages before you send it again.';
+    readonly 'backendError.unreadable': 'OpenProject could not be read';
+  }
+>;
 
 // (No @packageDocumentation comment for this package)
 ```

@@ -24,12 +24,46 @@ import {
 } from '@backstage/errors';
 import { OpenProjectApiError } from '@kwkevinchan/backstage-plugin-openproject-common';
 
-export const ACCOUNT_REFUSED = 'OpenProject refused the account of Backstage';
+/** A message with the code that the page finds its translation by. */
+interface CodedMessage {
+  code: string;
+  message: string;
+}
+
+export const ACCOUNT_REFUSED: CodedMessage = {
+  code: 'account_refused',
+  message: 'OpenProject refused the account of Backstage',
+};
+const CHANGE_REFUSED: CodedMessage = {
+  code: 'change_refused',
+  message: 'OpenProject refused the change',
+};
+const UNREADABLE: CodedMessage = {
+  code: 'unreadable',
+  message: 'OpenProject could not be read',
+};
+
+/**
+ * Adds a code to an error, and the values in its message. Backstage sends
+ * both to the browser, where the page says the same in the language of the
+ * user. It shows the message of an error without a code as it is.
+ */
+export const withCode = <T extends Error>(
+  error: T,
+  code: string,
+  params?: Record<string, string>,
+): T => Object.assign(error, { code, ...(params && { params }) });
 
 /** OpenProject did not give a usable answer. The caller gets a 502. */
 export class OpenProjectUnavailableError extends CustomErrorBase {
   name = 'OpenProjectUnavailableError' as const;
   readonly statusCode = 502;
+  readonly code: string;
+
+  constructor({ code, message }: CodedMessage) {
+    super(message);
+    this.code = code;
+  }
 }
 
 /**
@@ -39,6 +73,7 @@ export class OpenProjectUnavailableError extends CustomErrorBase {
 export class OpenProjectUnconfirmedError extends CustomErrorBase {
   name = 'OpenProjectUnconfirmedError' as const;
   readonly statusCode = 502;
+  readonly code = 'unconfirmed';
 
   constructor() {
     super(
@@ -58,9 +93,10 @@ export class OpenProjectUnconfirmedError extends CustomErrorBase {
 export function toUpstreamError(
   error: unknown,
   options: {
-    notFound: string;
+    /** Says what was not found, when it has a name. */
+    notFound?: string;
     /** For an error that the caller can do nothing about. */
-    unusable?: string;
+    unusable?: CodedMessage;
     logger: LoggerService;
   },
 ): Error {
@@ -74,7 +110,11 @@ export function toUpstreamError(
 
   const status =
     error instanceof OpenProjectApiError ? error.statusCode : undefined;
-  if (status === 404) return new NotFoundError(options.notFound);
+  if (status === 404) {
+    return options.notFound === undefined
+      ? withCode(new NotFoundError('Not found in OpenProject'), 'not_found')
+      : new NotFoundError(options.notFound);
+  }
 
   // What a caller of a write can put right. OpenProject says it best.
   if (error instanceof OpenProjectApiError && error.reason) {
@@ -82,12 +122,12 @@ export function toUpstreamError(
     if (status === 409) return new ConflictError(error.reason);
   }
 
-  const message =
+  const text =
     status === 401 || status === 403
       ? ACCOUNT_REFUSED
-      : options.unusable ?? 'OpenProject could not be read';
-  options.logger.error(message, toError(error));
-  return new OpenProjectUnavailableError(message);
+      : options.unusable ?? UNREADABLE;
+  options.logger.error(text.message, toError(error));
+  return new OpenProjectUnavailableError(text);
 }
 
 /**
@@ -97,11 +137,7 @@ export function toUpstreamError(
  */
 export function toWriteError(error: unknown, logger: LoggerService): Error {
   if (error instanceof OpenProjectApiError && error.statusCode < 500) {
-    return toUpstreamError(error, {
-      notFound: 'Not found in OpenProject',
-      unusable: 'OpenProject refused the change',
-      logger,
-    });
+    return toUpstreamError(error, { unusable: CHANGE_REFUSED, logger });
   }
   logger.error('OpenProject did not confirm a change', toError(error));
   return new OpenProjectUnconfirmedError();

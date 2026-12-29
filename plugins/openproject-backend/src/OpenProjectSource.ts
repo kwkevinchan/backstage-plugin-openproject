@@ -63,7 +63,7 @@ export class OpenProjectSource {
   async cached<T>(
     key: string,
     load: () => Promise<T>,
-    notFound = 'Not found in OpenProject',
+    notFound?: string,
   ): Promise<T> {
     const fullKey = `${this.instance.name}:${key}`;
     const hit = await this.cache.get<JsonValue>(fullKey);

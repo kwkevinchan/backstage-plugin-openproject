@@ -17,9 +17,12 @@
 import useAsync from 'react-use/esm/useAsync';
 import type { Entity } from '@backstage/catalog-model';
 import { useApi } from '@backstage/core-plugin-api';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { Alert, Flex, Link, Skeleton, Text } from '@backstage/ui';
 import type { WorkPackageDto } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { openProjectApiRef } from '../api';
+import { openProjectTranslationRef } from '../translation';
+import { describeError } from './describeError';
 import styles from './drawer.module.css';
 import { formatTime } from './format';
 import { HtmlContent } from './HtmlContent';
@@ -34,6 +37,7 @@ export function ActivityList(props: {
 }) {
   const { entity, item, isTree, revision } = props;
   const api = useApi(openProjectApiRef);
+  const { t } = useTranslationRef(openProjectTranslationRef);
   const { value, loading, error } = useAsync(
     () => api.getActivities(entity, item.id, { tree: isTree }),
     [api, entity, item.id, isTree, revision],
@@ -45,8 +49,8 @@ export function ActivityList(props: {
       <Alert
         status="danger"
         icon
-        title="The activity could not be read"
-        description={error?.message}
+        title={t('activityList.readError')}
+        description={error && describeError(t, error)}
       />
     );
   }

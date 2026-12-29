@@ -16,6 +16,7 @@
 
 import useAsync from 'react-use/esm/useAsync';
 import { useApi, useRouteRef } from '@backstage/core-plugin-api';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   Alert,
   Card,
@@ -28,7 +29,9 @@ import {
 } from '@backstage/ui';
 import { openProjectApiRef } from '../api';
 import { entityContentRouteRef } from '../routes';
+import { openProjectTranslationRef } from '../translation';
 import { Counts } from './Counts';
+import { describeError } from './describeError';
 import { writeListState } from './listState';
 import { useEntityOpenProject } from './useEntityOpenProject';
 
@@ -36,6 +39,7 @@ import { useEntityOpenProject } from './useEntityOpenProject';
 export function OverviewCard() {
   const { entity, link } = useEntityOpenProject();
   const api = useApi(openProjectApiRef);
+  const { t } = useTranslationRef(openProjectTranslationRef);
   const contentRoute = useRouteRef(entityContentRouteRef);
   const { value, loading, error } = useAsync(
     () => api.getSummary(entity),
@@ -64,8 +68,8 @@ export function OverviewCard() {
           <Alert
             status="danger"
             icon
-            title="The work packages could not be read"
-            description={error.message}
+            title={t('overviewCard.readError')}
+            description={describeError(t, error)}
           />
         )}
         {value && (
@@ -73,8 +77,8 @@ export function OverviewCard() {
             summary={value}
             emptyText={
               link?.queryId === undefined
-                ? 'This project has no work packages yet.'
-                : `The OpenProject query #${link.queryId} finds no work packages.`
+                ? t('overviewCard.empty')
+                : t('overviewCard.emptyQuery', { id: String(link.queryId) })
             }
             hrefOf={filter => `${contentRoute()}?${writeListState(filter)}`}
           />
