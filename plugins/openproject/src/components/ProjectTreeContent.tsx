@@ -18,10 +18,13 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import useAsync from 'react-use/esm/useAsync';
 import { useApi } from '@backstage/core-plugin-api';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { Alert, Skeleton, Text } from '@backstage/ui';
 import type { ProjectTreeNode } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { openProjectApiRef } from '../api';
+import { openProjectTranslationRef } from '../translation';
+import { describeError } from './describeError';
 import { ProjectTree } from './ProjectTree';
 import { useLastValue } from './useLastValue';
 import { WorkPackagesPanel } from './WorkPackagesPanel';
@@ -46,6 +49,7 @@ function findNode(
 export function ProjectTreeContent() {
   const { entity } = useEntity();
   const api = useApi(openProjectApiRef);
+  const { t } = useTranslationRef(openProjectTranslationRef);
   const [search, setSearch] = useSearchParams();
   // Goes up when something was changed here, to read the numbers again.
   const [revision, setRevision] = useState(0);
@@ -70,19 +74,15 @@ export function ProjectTreeContent() {
     <Alert
       status="danger"
       icon
-      title="The project tree could not be read"
-      description={error.message}
+      title={t('projectTree.readError')}
+      description={describeError(t, error)}
     />
   );
   if (!tree || !selected) {
     return problem ?? <Skeleton width="100%" height={240} />;
   }
   if (tree.children.length === 0 && !tree.project) {
-    return (
-      <Text>
-        Nothing here leads to an OpenProject project that you can see.
-      </Text>
-    );
+    return <Text>{t('projectTree.empty')}</Text>;
   }
   return (
     <div className={styles.layout} data-testid="openproject-tree">
@@ -95,8 +95,8 @@ export function ProjectTreeContent() {
           <Alert
             status="info"
             icon
-            title="Too many projects for a list"
-            description="Choose a part of the tree to see its work packages."
+            title={t('projectTree.tooManyTitle')}
+            description={t('projectTree.tooManyDescription')}
           />
         ) : (
           <WorkPackagesPanel

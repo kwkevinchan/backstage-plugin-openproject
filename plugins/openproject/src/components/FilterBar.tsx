@@ -16,8 +16,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import useDebounce from 'react-use/esm/useDebounce';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { Flex, SearchField, Select, Switch } from '@backstage/ui';
 import type { FilterOptions } from '@kwkevinchan/backstage-plugin-openproject-common';
+import { openProjectTranslationRef } from '../translation';
 import type { ListState } from './listState';
 
 const STATUS_GROUPS = [
@@ -43,6 +45,7 @@ function MultiSelect(props: {
   value: string[];
   onChange: (value: string[]) => void;
 }) {
+  const { t } = useTranslationRef(openProjectTranslationRef);
   // A filter can stay in the address after the projects in scope change, for
   // example when another node of the tree is chosen. Its id is then not among
   // the options, so it is listed too and can be seen and taken off.
@@ -50,7 +53,7 @@ function MultiSelect(props: {
   const stale = props.loaded
     ? props.value
         .filter(id => !known.has(id))
-        .map(id => ({ id, label: `#${id} (not in these projects)` }))
+        .map(id => ({ id, label: t('filterBar.staleOption', { id }) }))
     : [];
   return (
     <Select

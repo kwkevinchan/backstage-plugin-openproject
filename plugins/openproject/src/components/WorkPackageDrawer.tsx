@@ -19,6 +19,7 @@ import useAsync from 'react-use/esm/useAsync';
 import type { Entity } from '@backstage/catalog-model';
 import { useApi } from '@backstage/core-plugin-api';
 import type { ResponseError } from '@backstage/errors';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { Alert, ButtonIcon, Flex, Link, Skeleton, Text } from '@backstage/ui';
 import type {
   LinkedWorkPackageDto,
@@ -26,8 +27,10 @@ import type {
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { RiCloseLine } from '@remixicon/react';
 import { openProjectApiRef } from '../api';
+import { openProjectTranslationRef } from '../translation';
 import { ActivityList } from './ActivityList';
 import { CommentForm } from './CommentForm';
+import { describeError } from './describeError';
 import styles from './drawer.module.css';
 import { formatDuration } from './format';
 import { HtmlContent } from './HtmlContent';
@@ -147,6 +150,7 @@ function Relations(props: { item: WorkPackageDetail; baseUrl: string }) {
 
 function Detail(props: { item: WorkPackageDetail; status: ReactNode }) {
   const { item, status } = props;
+  const { t } = useTranslationRef(openProjectTranslationRef);
   const baseUrl = item.url.slice(0, -String(item.id).length);
   return (
     <>
@@ -162,7 +166,7 @@ function Detail(props: { item: WorkPackageDetail; status: ReactNode }) {
           <HtmlContent html={item.descriptionHtml} />
         ) : (
           <Text variant="body-small" color="secondary">
-            No description.
+            {t('workPackageDrawer.noDescription')}
           </Text>
         )}
       </Section>
@@ -201,6 +205,7 @@ export function WorkPackageDrawer(props: {
     onChange();
   };
   const api = useApi(openProjectApiRef);
+  const { t } = useTranslationRef(openProjectTranslationRef);
   const canWrite = useWriteEnabled();
   const detail = useAsync(
     () => api.getWorkPackage(entity, id, { tree: isTree }),
@@ -233,15 +238,17 @@ export function WorkPackageDrawer(props: {
             <Alert
               status="info"
               icon
-              title="Not found"
-              description={`There is no work package #${id} in the projects of this entity.`}
+              title={t('workPackageDrawer.notFoundTitle')}
+              description={t('workPackageDrawer.notFoundDescription', {
+                id: String(id),
+              })}
             />
           ) : (
             <Alert
               status="danger"
               icon
-              title="The work package could not be read"
-              description={error.message}
+              title={t('workPackageDrawer.readError')}
+              description={describeError(t, error)}
             />
           ))}
         {value && (

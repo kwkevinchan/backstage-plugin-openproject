@@ -19,6 +19,7 @@ import useAsync from 'react-use/esm/useAsync';
 import useAsyncFn from 'react-use/esm/useAsyncFn';
 import type { Entity } from '@backstage/catalog-model';
 import { useApi } from '@backstage/core-plugin-api';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   Alert,
   Button,
@@ -40,6 +41,8 @@ import type {
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { RiAddLine } from '@remixicon/react';
 import { openProjectApiRef } from '../api';
+import { openProjectTranslationRef } from '../translation';
+import { describeError } from './describeError';
 import { describeWriteError, isUnconfirmed } from './writeError';
 
 const DEFAULT_TYPE = 'Task';
@@ -63,6 +66,7 @@ interface CreateProps {
 function CreateForm(props: CreateProps) {
   const { entity, ownProjects, node, onCreated, onUnconfirmed } = props;
   const api = useApi(openProjectApiRef);
+  const { t } = useTranslationRef(openProjectTranslationRef);
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState<string>();
@@ -142,18 +146,18 @@ function CreateForm(props: CreateProps) {
               icon
               title={
                 isUnconfirmed(creation.error)
-                  ? 'The work package may have been created'
-                  : 'The work package was not created'
+                  ? t('createWorkPackage.maybeCreated')
+                  : t('createWorkPackage.notCreated')
               }
-              description={describeWriteError(creation.error)}
+              description={describeWriteError(t, creation.error)}
             />
           )}
           {readError && (
             <Alert
               status="danger"
               icon
-              title="The projects could not be read"
-              description={readError.message}
+              title={t('createWorkPackage.projectsReadError')}
+              description={describeError(t, readError)}
             />
           )}
           <TextField

@@ -417,6 +417,52 @@ createApiFactory(
 );
 ```
 
+### Language
+
+The pages are in English and in Traditional Chinese (`zh-TW`). The plugin
+brings both, so there is nothing to register. Descriptions, empty states,
+messages and errors are translated. Buttons, column headers and field names
+stay in English, and the names of statuses, types and priorities are shown as
+OpenProject has them.
+
+An app is in English until it offers another language. In the new frontend
+system:
+
+```yaml
+# app-config.yaml
+app:
+  extensions:
+    - api:app/app-language:
+        config:
+          availableLanguages: [en, zh-TW]
+          defaultLanguage: zh-TW
+```
+
+In the legacy frontend system:
+
+```ts
+// packages/app/src/App.tsx
+const app = createApp({
+  __experimentalTranslations: {
+    availableLanguages: ['en', 'zh-TW'],
+    defaultLanguage: 'zh-TW',
+  },
+  // ...
+});
+```
+
+To change texts or to add a language, register messages for
+`openProjectTranslationRef` from
+`@kwkevinchan/backstage-plugin-openproject/alpha`. Messages that you register
+for `zh-TW` replace the built-in ones as a whole and are not merged with them:
+a text that you leave out is in English.
+
+OpenProject itself writes the changes in the activity of a work package, and
+the reason when it refuses a change. Both are in the language of the bot
+account, for every user of Backstage. Set it to the language of most of your
+users. For Traditional Chinese the code has to be exactly `zh-TW`; with `zh`,
+OpenProject answers in Simplified Chinese.
+
 ## Setting up OpenProject
 
 1. Create a user for the bot, and an API token in its account settings.

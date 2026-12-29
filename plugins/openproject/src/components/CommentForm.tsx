@@ -18,8 +18,10 @@ import { useState } from 'react';
 import useAsyncFn from 'react-use/esm/useAsyncFn';
 import type { Entity } from '@backstage/catalog-model';
 import { useApi } from '@backstage/core-plugin-api';
+import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { Button, Flex, Text, TextAreaField } from '@backstage/ui';
 import { openProjectApiRef } from '../api';
+import { openProjectTranslationRef } from '../translation';
 import { describeWriteError, isUnconfirmed } from './writeError';
 
 /** Adds a comment to a work package. */
@@ -31,6 +33,7 @@ export function CommentForm(props: {
 }) {
   const { entity, id, onChange } = props;
   const api = useApi(openProjectApiRef);
+  const { t } = useTranslationRef(openProjectTranslationRef);
   const [text, setText] = useState('');
   const [{ loading, error }, add] = useAsyncFn(async () => {
     try {
@@ -47,14 +50,14 @@ export function CommentForm(props: {
     <Flex direction="column" gap="2" align="start">
       <TextAreaField
         label="New comment"
-        description="Markdown. OpenProject shows the account of Backstage as the author, and your name above the comment."
+        description={t('commentForm.description')}
         value={text}
         onChange={setText}
         style={{ width: '100%' }}
       />
       {error && (
         <Text variant="body-small" color="danger" role="alert">
-          {describeWriteError(error)}
+          {describeWriteError(t, error)}
         </Text>
       )}
       <Button

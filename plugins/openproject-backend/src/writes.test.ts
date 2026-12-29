@@ -801,6 +801,7 @@ describe('writes', () => {
           expect(response.body.error).toEqual({
             name: 'OpenProjectUnconfirmedError',
             statusCode: 502,
+            code: 'unconfirmed',
             message: expect.stringContaining('it may have been made'),
           });
           expect(response.text).not.toContain('127.0.0.1');
@@ -837,6 +838,7 @@ describe('writes', () => {
       expect(body.error).toEqual({
         name: 'OpenProjectUnavailableError',
         statusCode: 502,
+        code: 'unreadable',
         message: 'OpenProject could not be read',
       });
       expect(text).not.toContain('127.0.0.1');

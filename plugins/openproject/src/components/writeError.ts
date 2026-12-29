@@ -15,6 +15,7 @@
  */
 
 import type { ResponseError } from '@backstage/errors';
+import { describeError, type Translate } from './describeError';
 
 /**
  * Whether a change that failed was made for certain not. Without an answer of
@@ -27,9 +28,9 @@ export function isUnconfirmed(error: unknown): boolean {
 }
 
 /** What to tell the user about a change that failed. */
-export function describeWriteError(error: Error): string {
+export function describeWriteError(t: Translate, error: Error): string {
   const { cause } = error as Partial<ResponseError>;
   return !isUnconfirmed(error) || cause?.name === 'OpenProjectUnconfirmedError'
-    ? error.message
-    : 'There was no answer, so the change may have been made. Check the work packages before you send it again.';
+    ? describeError(t, error)
+    : t('writeError.noAnswer');
 }

@@ -46,6 +46,8 @@ import {
   entityTreeRouteRef,
 } from './routes';
 
+export { openProjectTranslationRef } from './translation';
+
 const openProjectApi = ApiBlueprint.make({
   params: defineParams =>
     defineParams({

@@ -33,6 +33,7 @@ import {
   OpenProjectUnconfirmedError,
   toUpstreamError,
   toWriteError,
+  withCode,
 } from './errors';
 import type { OpenProjectSource } from './OpenProjectSource';
 import type { EntityScope } from './scope';
@@ -150,10 +151,14 @@ export class WorkPackageWriter {
     );
     const status = findByName(allowed, request.status);
     if (!status) {
-      throw new InputError(
-        `Work package #${id} cannot get the status '${
-          request.status
-        }'. Possible now: ${namesOf(allowed) || 'none'}`,
+      throw withCode(
+        new InputError(
+          `Work package #${id} cannot get the status '${
+            request.status
+          }'. Possible now: ${namesOf(allowed) || 'none'}`,
+        ),
+        'status_not_allowed',
+        { id: String(id), status: request.status, allowed: namesOf(allowed) },
       );
     }
     const updated = await this.write(
@@ -274,10 +279,7 @@ export class WorkPackageWriter {
     try {
       return await load();
     } catch (error) {
-      throw toUpstreamError(error, {
-        notFound: 'Not found in OpenProject',
-        logger: this.source.logger,
-      });
+      throw toUpstreamError(error, { logger: this.source.logger });
     }
   }
 
