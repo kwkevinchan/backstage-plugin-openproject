@@ -18,7 +18,6 @@ import { type FormEvent, useState } from 'react';
 import useAsync from 'react-use/esm/useAsync';
 import useAsyncFn from 'react-use/esm/useAsyncFn';
 import type { Entity } from '@backstage/catalog-model';
-import { useApi } from '@backstage/core-plugin-api';
 import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   Alert,
@@ -40,10 +39,10 @@ import type {
   ProjectTreeNode,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { RiAddLine } from '@remixicon/react';
-import { openProjectApiRef } from '../api';
 import { openProjectTranslationRef } from '../translation';
 import { describeError } from './describeError';
 import { describeWriteError, isUnconfirmed } from './writeError';
+import { useOpenProjectApi } from './useUserAuth';
 
 const DEFAULT_TYPE = 'Task';
 
@@ -65,7 +64,7 @@ interface CreateProps {
 
 function CreateForm(props: CreateProps) {
   const { entity, ownProjects, node, onCreated, onUnconfirmed } = props;
-  const api = useApi(openProjectApiRef);
+  const api = useOpenProjectApi();
   const { t } = useTranslationRef(openProjectTranslationRef);
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');

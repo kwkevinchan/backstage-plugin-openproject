@@ -15,7 +15,7 @@
  */
 
 import useAsync from 'react-use/esm/useAsync';
-import { useApi, useRouteRef } from '@backstage/core-plugin-api';
+import { useRouteRef } from '@backstage/core-plugin-api';
 import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import {
   Alert,
@@ -27,18 +27,18 @@ import {
   Skeleton,
   Text,
 } from '@backstage/ui';
-import { openProjectApiRef } from '../api';
 import { entityContentRouteRef } from '../routes';
 import { openProjectTranslationRef } from '../translation';
 import { Counts } from './Counts';
 import { describeError } from './describeError';
 import { writeListState } from './listState';
 import { useEntityOpenProject } from './useEntityOpenProject';
+import { useOpenProjectApi } from './useUserAuth';
+import { UserAuthGate } from './UserAuthGate';
 
-/** The number of work packages of the entity by status. */
-export function OverviewCard() {
+function Overview() {
   const { entity, link } = useEntityOpenProject();
-  const api = useApi(openProjectApiRef);
+  const api = useOpenProjectApi();
   const { t } = useTranslationRef(openProjectTranslationRef);
   const contentRoute = useRouteRef(entityContentRouteRef);
   const { value, loading, error } = useAsync(
@@ -85,5 +85,25 @@ export function OverviewCard() {
         )}
       </CardBody>
     </Card>
+  );
+}
+
+/** The number of work packages of the entity by status. */
+export function OverviewCard() {
+  return (
+    <UserAuthGate
+      frame={prompt => (
+        <Card data-testid="openproject-overview">
+          <CardHeader>
+            <Text as="h3" variant="title-x-small">
+              OpenProject
+            </Text>
+          </CardHeader>
+          <CardBody>{prompt}</CardBody>
+        </Card>
+      )}
+    >
+      <Overview />
+    </UserAuthGate>
   );
 }

@@ -42,12 +42,13 @@ import {
   isOpenProjectResource,
   OPENPROJECT_RESOURCE_TYPE,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
-import { openProjectApiRef } from '../api';
 import { catalogIndexRouteRef } from '../routes';
 import { openProjectTranslationRef } from '../translation';
 import { Counts } from './Counts';
 import { describeError } from './describeError';
 import styles from './drawer.module.css';
+import { useOpenProjectApi } from './useUserAuth';
+import { UserAuthGate } from './UserAuthGate';
 
 const MAX_ROWS = 20;
 
@@ -60,7 +61,7 @@ const CATALOG_FILTER = new URLSearchParams({
 });
 
 function SubprojectRow({ entity }: { entity: Entity }) {
-  const api = useApi(openProjectApiRef);
+  const api = useOpenProjectApi();
   const { t } = useTranslationRef(openProjectTranslationRef);
   const entityRoute = useRouteRef(entityRouteRef);
   const { value, loading, error } = useAsync(
@@ -89,8 +90,7 @@ function SubprojectRow({ entity }: { entity: Entity }) {
   );
 }
 
-/** The projects directly below a project, with their numbers. */
-export function SubprojectsCard() {
+function Subprojects() {
   const { entity } = useEntity();
   const catalogApi = useApi(catalogApiRef);
   const { t } = useTranslationRef(openProjectTranslationRef);
@@ -145,5 +145,25 @@ export function SubprojectsCard() {
         </Flex>
       </CardBody>
     </Card>
+  );
+}
+
+/** The projects directly below a project, with their numbers. */
+export function SubprojectsCard() {
+  return (
+    <UserAuthGate
+      frame={prompt => (
+        <Card data-testid="openproject-subprojects">
+          <CardHeader>
+            <Text as="h3" variant="title-x-small">
+              Subprojects
+            </Text>
+          </CardHeader>
+          <CardBody>{prompt}</CardBody>
+        </Card>
+      )}
+    >
+      <Subprojects />
+    </UserAuthGate>
   );
 }

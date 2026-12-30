@@ -22,6 +22,13 @@ export interface Config {
      */
     annotationPrefix?: string;
 
+    /**
+     * With `user`, the pages ask each user to connect their OpenProject
+     * account. Default: bot
+     * @visibility frontend
+     */
+    identity?: 'bot' | 'user';
+
     write?: {
       /**
        * Shows the buttons and fields that change work packages. Default: false

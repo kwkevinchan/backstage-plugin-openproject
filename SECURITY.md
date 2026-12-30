@@ -20,8 +20,9 @@ project supports one Backstage release line at a time.
 
 ## Trust boundary
 
-The backend calls OpenProject with the API token of one bot account for every
-user. The permissions that a person has in OpenProject are not applied.
+With `openproject.identity: bot`, the default, the backend calls OpenProject
+with the API token of one bot account for every user. The permissions that a
+person has in OpenProject are not applied.
 
 - Reading and changing projects follows the `openproject.org/project`
   annotation of catalog entities. Whoever can register or edit an entity is
@@ -32,6 +33,24 @@ user. The permissions that a person has in OpenProject are not applied.
 Limit who can register and edit catalog entities, and add the bot only to
 projects that may be accessed through Backstage.
 
+With `openproject.identity: user`, pages and actions use an OAuth token of the
+user, and OpenProject applies their permissions. These limits remain:
+
+- **The database and the `encryptionKey` together give access as every user
+  who is connected.** The tokens are encrypted with AES-256-GCM. Keep the key
+  out of the backups of the database. By default only access tokens are kept,
+  which expire after 2 hours. With `storeRefreshToken: true` a leak lasts until
+  the OAuth application is deleted in OpenProject. The README has the steps for
+  a leak.
+- **A token has all rights of the user in the API**, also those of an
+  administrator. OpenProject has no scope for reading only or for one project.
+- **The search shows results by the permissions in the catalog.** The bot makes
+  the index, so a user can find the subject of a work package that they cannot
+  see in OpenProject. The imported projects in the catalog are the same case.
+- The plugins in `openproject.write.allowedPlugins` write as the bot.
+- To lock an account in Keycloak or LDAP does not revoke its tokens. Lock the
+  user in OpenProject.
+
 ## Scope
 
 In scope: the published packages in `plugins/`. The development app and
@@ -39,6 +58,7 @@ backend packages in `packages/`, and the OpenProject test server in
 `docker/openproject` with its fixed tokens, are for local use only.
 
 Examples of what is in scope: work packages shown to a user who cannot read
-the catalog entity; the API token of OpenProject in a log, a response or the
-frontend configuration; HTML of a work package that runs a script in
+the catalog entity; the API token of OpenProject or a token of a user in a log,
+a response or the frontend configuration; an OpenProject account that ends up
+with another Backstage user; HTML of a work package that runs a script in
 Backstage.

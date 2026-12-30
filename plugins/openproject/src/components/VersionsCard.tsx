@@ -15,7 +15,6 @@
  */
 
 import useAsync from 'react-use/esm/useAsync';
-import { useApi } from '@backstage/core-plugin-api';
 import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import {
@@ -29,10 +28,11 @@ import {
   Text,
 } from '@backstage/ui';
 import type { VersionProgress } from '@kwkevinchan/backstage-plugin-openproject-common';
-import { openProjectApiRef } from '../api';
 import { openProjectTranslationRef } from '../translation';
 import { describeError } from './describeError';
 import styles from './versions.module.css';
+import { useOpenProjectApi } from './useUserAuth';
+import { UserAuthGate } from './UserAuthGate';
 
 function Version({ version }: { version: VersionProgress }) {
   const { t } = useTranslationRef(openProjectTranslationRef);
@@ -72,10 +72,9 @@ function Version({ version }: { version: VersionProgress }) {
   );
 }
 
-/** How far the versions of the project are. */
-export function VersionsCard() {
+function Versions() {
   const { entity } = useEntity();
-  const api = useApi(openProjectApiRef);
+  const api = useOpenProjectApi();
   const { t } = useTranslationRef(openProjectTranslationRef);
   const { value, loading, error } = useAsync(
     () => api.getVersions(entity),
@@ -106,5 +105,25 @@ export function VersionsCard() {
         </ul>
       </CardBody>
     </Card>
+  );
+}
+
+/** How far the versions of the project are. */
+export function VersionsCard() {
+  return (
+    <UserAuthGate
+      frame={prompt => (
+        <Card data-testid="openproject-versions">
+          <CardHeader>
+            <Text as="h3" variant="title-x-small">
+              Versions
+            </Text>
+          </CardHeader>
+          <CardBody>{prompt}</CardBody>
+        </Card>
+      )}
+    >
+      <Versions />
+    </UserAuthGate>
   );
 }

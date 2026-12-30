@@ -19,6 +19,8 @@ const messages = {
   'activityList.readError': '無法讀取活動紀錄',
   'commentForm.description':
     '支援 Markdown。OpenProject 上的作者會是 Backstage 的帳號，你的名字會寫在留言上方。',
+  'commentForm.descriptionAsUser':
+    '支援 Markdown。OpenProject 上的作者會是你本人。',
   'createWorkPackage.maybeCreated': 'Work package 可能已經建立',
   'createWorkPackage.notCreated': '沒有建立 work package',
   'createWorkPackage.projectsReadError': '無法讀取專案',
@@ -34,6 +36,13 @@ const messages = {
     '請在專案樹中選擇其中一部分，查看它的 work package。',
   'subprojectsCard.empty': '沒有 work package',
   'subprojectsCard.readError': '無法讀取子專案',
+  'userAuth.denied': 'OpenProject 沒有授權給 Backstage。',
+  'userAuth.expired': 'OpenProject 授權已過期。',
+  'userAuth.failed': '無法連接 OpenProject，原因請見後端的 log。',
+  'userAuth.notConnected': '連接 OpenProject，用你自己的帳號查看。',
+  'userAuth.otherBrowser':
+    '這次授權是由另一位使用者或另一個瀏覽器開始的，請再試一次。',
+  'userAuth.stateInvalid': '這次授權已經失效，請再試一次。',
   'versionsCard.empty': '沒有開啟中的版本。',
   'versionsCard.emptyVersion': '沒有 work package',
   'versionsCard.readError': '無法讀取版本',
@@ -52,12 +61,19 @@ const messages = {
   'writeError.noAnswer':
     '沒有收到回應，所以變更可能已經生效。再次送出前，請先檢查 work package。',
   'backendError.accountRefused': 'OpenProject 拒絕了 Backstage 的帳號',
+  'backendError.authorizationExpired':
+    'OpenProject 授權已過期。請按 Reconnect，再試一次。',
   'backendError.changeRefused': 'OpenProject 拒絕了這次變更',
   'backendError.dueDateInQuery':
     '儲存的 query 本身就依到期日篩選，所以不能再限定為逾期的 work package',
   'backendError.filterInQuery':
     '儲存的 query 用「{{operator}}」篩選 {{field}}，不能再和另一個 {{field}} 篩選條件一起使用',
+  'backendError.noPermission': '你在 OpenProject 沒有這項操作的權限',
+  'backendError.notConnected':
+    '還沒有連接 OpenProject。請按 Connect，再試一次。',
   'backendError.notFound': '在 OpenProject 中找不到',
+  'backendError.projectNotAccessible':
+    '找不到 OpenProject 專案「{{project}}」，或你在 OpenProject 沒有存取權限',
   'backendError.signInRequired': '請先登入，才能變更 work package',
   'backendError.statusNotAllowed':
     'Work package #{{id}} 不能改成狀態「{{status}}」。現在可以改成：{{allowed}}',

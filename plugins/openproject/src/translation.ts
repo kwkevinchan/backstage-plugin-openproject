@@ -32,6 +32,7 @@ export const openProjectTranslationRef = createTranslationRef({
     commentForm: {
       description:
         'Markdown. OpenProject shows the account of Backstage as the author, and your name above the comment.',
+      descriptionAsUser: 'Markdown. OpenProject shows you as the author.',
     },
     createWorkPackage: {
       maybeCreated: 'The work package may have been created',
@@ -55,6 +56,16 @@ export const openProjectTranslationRef = createTranslationRef({
     subprojectsCard: {
       empty: 'No work packages',
       readError: 'The subprojects could not be read',
+    },
+    userAuth: {
+      denied: 'OpenProject did not authorize Backstage.',
+      expired: 'The OpenProject authorization has expired.',
+      failed:
+        'OpenProject could not be connected. The log of the backend has the reason.',
+      notConnected: 'Connect OpenProject to see this with your own account.',
+      otherBrowser:
+        'Another user or another browser started this authorization. Try again.',
+      stateInvalid: 'This authorization is no longer valid. Try again.',
     },
     versionsCard: {
       empty: 'No version is open.',
@@ -86,12 +97,19 @@ export const openProjectTranslationRef = createTranslationRef({
     // The same sentences as in the backend, which sends a code with them.
     backendError: {
       accountRefused: 'OpenProject refused the account of Backstage',
+      authorizationExpired:
+        'The OpenProject authorization has expired. Choose Reconnect, then try again.',
       changeRefused: 'OpenProject refused the change',
       dueDateInQuery:
         'The saved query filters by due date itself, so it cannot be limited to overdue work packages',
       filterInQuery:
         "The saved query filters {{field}} with '{{operator}}', which cannot be combined with another {{field}} filter",
+      noPermission: 'You do not have the permission for this in OpenProject',
+      notConnected:
+        'OpenProject is not connected. Choose Connect, then try again.',
       notFound: 'Not found in OpenProject',
+      projectNotAccessible:
+        "OpenProject project '{{project}}' not found, or you have no access to it in OpenProject",
       signInRequired: 'Sign in to change work packages',
       statusNotAllowed:
         "Work package #{{id}} cannot get the status '{{status}}'. Possible now: {{allowed}}",

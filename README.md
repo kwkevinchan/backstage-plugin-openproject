@@ -32,18 +32,25 @@ Backstage plugins that bring [OpenProject](https://www.openproject.org/) work pa
 - Offers actions to read and change work packages to other Backstage plugins and AI agents.
 - Lets a Scaffolder template create a project and its first work packages.
 
-The plugins use one OpenProject API token on the backend. What a user can see in Backstage follows their read access to the catalog entity. Read [Who can access which project](#who-can-access-which-project) before you set this up.
+- Lets each user connect their own OpenProject account, so that OpenProject decides what they see and change, when this is turned on.
+
+By default the plugins use one OpenProject API token on the backend, and what a user can see in Backstage follows their read access to the catalog entity. Read [Security](#security) before you set this up.
 
 Targets OpenProject 17 (Community edition) and Backstage 1.56.
 
-## Who can access which project
+## Security
 
-The backend uses the token of one bot account for every user. The permissions
-that a person has in OpenProject are not applied. Which projects can be read,
-and changed when `openproject.write.enabled` is on, follows from the
-`openproject.org/project` annotation of the catalog entities. So whoever can
-register or edit an entity is trusted with every project that the bot is a
-member of.
+`openproject.identity` decides which account OpenProject sees for what a user
+does in Backstage: the `bot`, which is the default, or the `user`.
+
+### Who can access which project
+
+**With `identity: bot`**, the backend uses the token of one bot account for
+every user. The permissions that a person has in OpenProject are not applied.
+Which projects can be read, and changed when `openproject.write.enabled` is on,
+follows from the `openproject.org/project` annotation of the catalog entities.
+So whoever can register or edit an entity is trusted with every project that
+the bot is a member of.
 
 - Add the bot only to projects that may be accessed through Backstage.
 - Limit who can register and edit catalog entities.
@@ -51,11 +58,57 @@ member of.
   only leaves projects out of the import, and does not restrict what the
   backend reads or changes.
 
+**With `identity: user`**, the catalog entity still decides which projects a
+page is about, and OpenProject decides what the user sees and may change there.
+These still use the bot, so the points above still hold for them:
+
+- The import into the catalog: everybody who can read the catalog sees the
+  names and descriptions of the imported projects.
+- The search: the index is made by the bot, and filtered by the permissions in
+  the catalog only. **A search can show the subject of a work package that the
+  user cannot see in OpenProject.** Leave the search module out when that
+  matters.
+- The writes of the plugins in `openproject.write.allowedPlugins`, such as the
+  Scaffolder.
+
+### The tokens of the users
+
+> **Warning:** With `identity: user`, the database of Backstage holds OAuth
+> tokens of everybody who connected OpenProject. Whoever gets the **database
+> and the `encryptionKey` together** can act as all of these people, with
+> everything they may do in OpenProject. Never keep the key in the same backup
+> as the database.
+
+How much a leak gives away depends on `userAuth.storeRefreshToken`:
+
+- `false`, the default: only access tokens that have not expired. OpenProject
+  lets them live for 2 hours.
+- `true` with OpenProject as the server: everybody who connected and has not
+  reached the limits yet. A refresh token of OpenProject itself never expires.
+  The limits of the plugin do not stop somebody who already has the token.
+
+A token can do whatever the user can do through the API. OpenProject has no
+scope that only reads or that is for one project. This includes administrators:
+the plugin does not stop them from connecting, and their token has the rights
+of an administrator. Better let them connect an ordinary account.
+
+**When the database and the key may have leaked:**
+
+1. In OpenProject, delete the OAuth application under _Administration →
+   Authentication → OAuth applications_. All tokens that it gave out stop
+   working at once.
+2. Set a new `encryptionKey`, and empty the table `user_tokens` in the database
+   of the plugin.
+3. Create the OAuth application again, and set its new `clientId` and
+   `clientSecret`. Everybody has to connect again, and OpenProject asks them for
+   their consent again.
+
 ## Configuration
 
 ```yaml
 openproject:
   annotationPrefix: openproject.org # default
+  identity: bot # default; or user, see Users with their own account
   instances: # exactly one for now
     - name: default
       baseUrl: https://openproject.example.com
@@ -80,6 +133,79 @@ OpenProject.
 
 The backend reads the query with the bot account, so it has to be public in
 OpenProject. The filters on the page narrow the result of the query.
+
+### Users with their own account
+
+With `identity: user`, each user connects their OpenProject account once. The
+pages and the actions then read and write as that user, and OpenProject names
+them as the author. It works with the Community edition.
+
+1. In OpenProject, open _Administration → Authentication → OAuth applications_
+   and add one:
+   - _Redirect URI_:
+     `https://backstage.example.com/api/openproject/auth/callback`
+   - _Scopes_: `api_v3`
+   - _Confidential_: yes
+2. Make a key: `openssl rand -base64 32`
+3. Set the application and the key:
+
+```yaml
+openproject:
+  identity: user
+  instances:
+    - name: default
+      baseUrl: https://openproject.example.com # the address for the browser
+      # apiBaseUrl: http://openproject:8080 # only when the backend needs another
+      token: ${OPENPROJECT_TOKEN} # still needed for the bot
+      userAuth:
+        authorizationUrl: https://openproject.example.com/oauth/authorize
+        tokenUrl: https://openproject.example.com/oauth/token
+        revocationUrl: https://openproject.example.com/oauth/revoke
+        clientId: ${OPENPROJECT_OAUTH_CLIENT_ID}
+        clientSecret: ${OPENPROJECT_OAUTH_CLIENT_SECRET}
+        scopes: [api_v3] # default
+        encryptionKey: ${OPENPROJECT_TOKEN_KEY}
+        storeRefreshToken: false # default
+        refreshIdleDays: 7 # default; only with storeRefreshToken
+        refreshMaxDays: 30 # default; only with storeRefreshToken
+```
+
+The backend does not start when `userAuth` is missing or the key has another
+length.
+
+**What users see.** Until they are connected, every OpenProject card shows a
+_Connect_ button. It opens a popup where they sign in to OpenProject and allow
+the access. When the browser blocks the popup, the page itself goes there and
+comes back. The tab with the work packages names the connected account and has a
+_Disconnect_ button.
+
+**When the access token expires**, after 2 hours, the cards show _Reconnect_.
+While the user is signed in to OpenProject, that takes one click and no new
+consent. With `storeRefreshToken: true` the backend gets a new token itself,
+until nobody has used it for `refreshIdleDays`, or `refreshMaxDays` after the
+user connected. Read [The tokens of the users](#the-tokens-of-the-users) before
+you turn it on.
+
+**Who the account is for.** The plugins in `write.allowedPlugins` write as the
+bot, with or without a user, and read as the user. Every other plugin that calls
+an action for a user, such as an AI agent, uses the account of that user. A call
+without a user can only write, and only from an allowed plugin. **Do not add the
+plugin of an AI agent to `allowedPlugins`**, because it would write as the bot
+then.
+
+An agent cannot connect for the user. Starting and ending the connection
+(`POST /auth/start` and `DELETE /auth`) are refused for every token that only
+acts for the user. When the user is not connected, the action says where to do
+it. An agent that works in the background for more than 2 hours loses the access
+when the token expires, unless `storeRefreshToken` is on.
+
+**The app on another origin than the backend** needs
+`backend.cors.credentials: true`, because a cookie shows that the same browser
+starts and ends the connection.
+
+**`apiBaseUrl`** is for a backend that reaches OpenProject at another address
+than the browser. Its host name has to be in
+`OPENPROJECT_ADDITIONAL__HOST__NAMES` of OpenProject.
 
 ### Projects in the catalog
 
@@ -112,7 +238,7 @@ catalog:
 - **Everybody who can read the catalog sees the imported projects**, with
   their name and description, also those that are not public in OpenProject.
   Name the ones to hide in `exclude`. This affects the import only, see
-  [Who can access which project](#who-can-access-which-project).
+  [Security](#security).
 - **Owner**: the entry in `owners`, or the entity of the closest project above
   that is in `structure`, or `defaultOwner`. A project in `structure` is not
   imported itself. When its entity is not a Group or a User, the owner of that
@@ -199,6 +325,10 @@ openproject:
     allowedPlugins: [scaffolder] # plugins that may write without a user
 ```
 
+With `identity: user`, OpenProject decides what a user may change, and names
+them as the author. The rest of this section is about `identity: bot`, and about
+the plugins in `allowedPlugins`.
+
 A user can change the work packages of every entity that they can read in the
 catalog, and of its project tree. OpenProject has no way to create a work package for somebody else, so
 the bot account is the author of everything. To keep track of the person, the
@@ -225,7 +355,8 @@ The backend registers these in the actions registry of Backstage:
 | `openproject:update-status`       | Changes the status, when the workflow allows it                                |
 | `openproject:create-project`      | Creates a project, only for a plugin such as the Scaffolder                    |
 
-They use the permissions of the caller in the catalog. The last four exist
+They use the permissions of the caller in the catalog, and with
+`identity: user` the OpenProject account of the user too. The last four exist
 only with `openproject.write.enabled`. A plugin that calls them without a user
 has to be in `allowedPlugins`; it can name the accountable person in
 `responsible`.
