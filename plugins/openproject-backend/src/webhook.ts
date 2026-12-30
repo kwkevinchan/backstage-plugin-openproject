@@ -77,7 +77,7 @@ export function createWebhookRouter(options: {
   const handle = async (payload: WebhookPayload): Promise<void> => {
     const { action, project, work_package: workPackage, activity } = payload;
     if (project) {
-      await source.markProjectEdited(project);
+      await source.markProjectEdited(project.id);
       const eventPayload: OpenProjectProjectEvent = {
         instance,
         projectId: project.id,

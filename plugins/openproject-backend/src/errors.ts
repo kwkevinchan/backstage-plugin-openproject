@@ -19,6 +19,7 @@ import {
   ConflictError,
   CustomErrorBase,
   InputError,
+  NotAllowedError,
   NotFoundError,
   toError,
 } from '@backstage/errors';
@@ -33,6 +34,10 @@ interface CodedMessage {
 export const ACCOUNT_REFUSED: CodedMessage = {
   code: 'account_refused',
   message: 'OpenProject refused the account of Backstage',
+};
+export const NO_PERMISSION: CodedMessage = {
+  code: 'no_permission',
+  message: 'You do not have the permission for this in OpenProject',
 };
 const CHANGE_REFUSED: CodedMessage = {
   code: 'change_refused',
@@ -53,6 +58,24 @@ export const withCode = <T extends Error>(
   code: string,
   params?: Record<string, string>,
 ): T => Object.assign(error, { code, ...(params && { params }) });
+
+/** The user never connected OpenProject, or disconnected it. */
+export const notConnectedError = () =>
+  withCode(
+    new NotAllowedError(
+      'OpenProject is not connected. Open the OpenProject tab of an entity in Backstage and choose Connect, then try again.',
+    ),
+    'not_connected',
+  );
+
+/** The user has to allow Backstage again. */
+export const authorizationExpiredError = () =>
+  withCode(
+    new NotAllowedError(
+      'The OpenProject authorization has expired. Open the OpenProject tab of an entity in Backstage and choose Reconnect, then try again.',
+    ),
+    'authorization_expired',
+  );
 
 /** OpenProject did not give a usable answer. The caller gets a 502. */
 export class OpenProjectUnavailableError extends CustomErrorBase {
@@ -84,8 +107,8 @@ export class OpenProjectUnconfirmedError extends CustomErrorBase {
 
 /**
  * Turns an error of the OpenProject client into the error for the caller.
- * 401 and 403 are a problem of the bot account and not of the user, so they
- * do not reach the browser as they are.
+ * For the bot, 401 and 403 are a problem of its account and not of the user,
+ * so they do not reach the browser as they are.
  *
  * The details go to the log only: Backstage sends the cause of an error to
  * the browser.
@@ -97,12 +120,15 @@ export function toUpstreamError(
     notFound?: string;
     /** For an error that the caller can do nothing about. */
     unusable?: CodedMessage;
+    /** The request had the account of the user, and not that of the bot. */
+    asUser: boolean;
     logger: LoggerService;
   },
 ): Error {
   // From a request within this one, and logged there.
   if (
     error instanceof OpenProjectUnavailableError ||
+    error instanceof NotAllowedError ||
     error instanceof NotFoundError
   ) {
     return error;
@@ -122,6 +148,14 @@ export function toUpstreamError(
     if (status === 409) return new ConflictError(error.reason);
   }
 
+  if (options.asUser && status === 401) return authorizationExpiredError();
+  if (options.asUser && status === 403) {
+    return withCode(
+      new NotAllowedError(NO_PERMISSION.message),
+      NO_PERMISSION.code,
+    );
+  }
+
   const text =
     status === 401 || status === 403
       ? ACCOUNT_REFUSED
@@ -135,10 +169,13 @@ export function toUpstreamError(
  * it tells that nothing changed; without one, or with a failure of the server
  * or of a proxy, nobody knows.
  */
-export function toWriteError(error: unknown, logger: LoggerService): Error {
+export function toWriteError(
+  error: unknown,
+  options: { asUser: boolean; logger: LoggerService },
+): Error {
   if (error instanceof OpenProjectApiError && error.statusCode < 500) {
-    return toUpstreamError(error, { unusable: CHANGE_REFUSED, logger });
+    return toUpstreamError(error, { unusable: CHANGE_REFUSED, ...options });
   }
-  logger.error('OpenProject did not confirm a change', toError(error));
+  options.logger.error('OpenProject did not confirm a change', toError(error));
   return new OpenProjectUnconfirmedError();
 }

@@ -157,7 +157,7 @@ export function createOpenProjectWriteActions(
         output: {
           id: z => z.number(),
           url: z => z.string(),
-          responsibleSet: z => z.boolean(),
+          responsibleSet: z => z.boolean().optional(),
         },
       },
       async handler(ctx) {

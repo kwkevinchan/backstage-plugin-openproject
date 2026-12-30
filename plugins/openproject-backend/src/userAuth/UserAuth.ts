@@ -16,14 +16,19 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import type { LoggerService } from '@backstage/backend-plugin-api';
-import { NotAllowedError, toError } from '@backstage/errors';
+import { toError } from '@backstage/errors';
 import {
   OpenProjectClient,
   type OpenProjectInstanceConfig,
   type OpenProjectUserAuthConfig,
   type UserAuthStatus,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
-import { OpenProjectUnavailableError, UNREADABLE, withCode } from '../errors';
+import {
+  authorizationExpiredError,
+  notConnectedError,
+  OpenProjectUnavailableError,
+  UNREADABLE,
+} from '../errors';
 import { InvalidGrantError, type OAuthClient } from './OAuthClient';
 import { TokenCipher } from './TokenCipher';
 import type { LockedRow, UserTokenRow, UserTokenStore } from './UserTokenStore';
@@ -41,24 +46,6 @@ const randomText = () => randomBytes(32).toString('base64url');
 
 const isPast = (time: string, margin = 0) =>
   Date.parse(time) <= Date.now() + margin;
-
-/** The user never connected OpenProject, or disconnected it. */
-export const notConnectedError = () =>
-  withCode(
-    new NotAllowedError(
-      'OpenProject is not connected. Open the OpenProject tab of an entity in Backstage and choose Connect, then try again.',
-    ),
-    'not_connected',
-  );
-
-/** The user has to allow Backstage again. */
-export const authorizationExpiredError = () =>
-  withCode(
-    new NotAllowedError(
-      'The OpenProject authorization has expired. Open the OpenProject tab of an entity in Backstage and choose Reconnect, then try again.',
-    ),
-    'authorization_expired',
-  );
 
 /** Why a user came back without the authorization, for the page to show. */
 export class AuthorizationFailedError extends Error {
@@ -208,6 +195,16 @@ export class UserAuth {
       await store.markUsed(userRef, new Date().toISOString());
     }
     return token;
+  }
+
+  /** Stops the use of an access token that OpenProject does not take. */
+  async reject(userRef: string, accessToken: string): Promise<void> {
+    await this.options.store.exclusive(userRef, async ({ row, update }) => {
+      // Another request may have a new one already.
+      if (row && this.openAccessToken(row) === accessToken) {
+        await update({ access_token: null });
+      }
+    });
   }
 
   /** Forgets the tokens of a user, here and at the server. */

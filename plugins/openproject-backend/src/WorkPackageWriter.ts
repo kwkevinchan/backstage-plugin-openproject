@@ -29,12 +29,7 @@ import {
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 import type { Author } from './author';
 import { workPackageUrl } from './dto';
-import {
-  OpenProjectUnconfirmedError,
-  toUpstreamError,
-  toWriteError,
-  withCode,
-} from './errors';
+import { OpenProjectUnconfirmedError, withCode } from './errors';
 import type { OpenProjectSource } from './OpenProjectSource';
 import type { EntityScope } from './scope';
 import type { WorkPackageDetailReader } from './WorkPackageDetailReader';
@@ -69,7 +64,10 @@ const sign = (text: string | undefined, verb: string, author: Author) =>
     .filter(Boolean)
     .join('\n\n');
 
-/** Changes work packages with the account of the bot. */
+/**
+ * Changes work packages with one account. An author is only there when it is
+ * the bot: what a user writes as themselves needs no signature.
+ */
 export class WorkPackageWriter {
   constructor(
     private readonly source: OpenProjectSource,
@@ -78,17 +76,19 @@ export class WorkPackageWriter {
 
   async create(
     scope: EntityScope,
-    author: Author,
+    author: Author | undefined,
     request: CreateWorkPackageRequest,
   ): Promise<CreateWorkPackageResult> {
     const project = await this.projectFor(scope, request.project);
     const [typeId, responsibleId] = await Promise.all([
       this.findType(project, request.type),
-      this.findMember(project, author.email),
+      this.findMember(project, author?.email),
     ]);
     const input: OpenProjectWorkPackageInput = {
       subject: request.subject,
-      description: sign(request.description, 'Created', author),
+      description: author
+        ? sign(request.description, 'Created', author)
+        : request.description,
       dueDate: request.dueDate,
       typeId,
       responsibleId,
@@ -102,13 +102,13 @@ export class WorkPackageWriter {
     return {
       id: created.id,
       url: workPackageUrl(this.source.instance.baseUrl, created.id),
-      responsibleSet,
+      ...(author && { responsibleSet }),
     };
   }
 
   async addComment(
     scope: EntityScope,
-    author: Author,
+    author: Author | undefined,
     id: number,
     request: { comment: string; project?: string },
   ): Promise<AddCommentResult> {
@@ -120,7 +120,7 @@ export class WorkPackageWriter {
       () =>
         this.source.client.addComment(
           id,
-          sign(request.comment, 'Commented', author),
+          author ? sign(request.comment, 'Commented', author) : request.comment,
           { notify: true },
         ),
       () => this.source.markWorkPackageChanged(id, project.id),
@@ -279,7 +279,7 @@ export class WorkPackageWriter {
     try {
       return await load();
     } catch (error) {
-      throw toUpstreamError(error, { logger: this.source.logger });
+      throw this.source.toReadError(error);
     }
   }
 
@@ -292,7 +292,7 @@ export class WorkPackageWriter {
     try {
       result = await send();
     } catch (error) {
-      const known = toWriteError(error, this.source.logger);
+      const known = this.source.toWriteError(error);
       // Whoever looks whether it was made needs the current answer.
       if (known instanceof OpenProjectUnconfirmedError) await markChanged();
       throw known;

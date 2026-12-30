@@ -33,7 +33,6 @@ import {
   readSavedQuery,
   type SavedQuery,
 } from './filters';
-import { ACCOUNT_REFUSED, OpenProjectUnavailableError } from './errors';
 import { inBatches } from './inBatches';
 import type { ListQuery, StatusFilter } from './listQuery';
 import type { OpenProjectSource } from './OpenProjectSource';
@@ -47,8 +46,8 @@ const uniqueById = <T extends { id: number }>(items: T[]): T[] => [
 ];
 
 /**
- * `null` where OpenProject refuses something of one project: the bot has no
- * right to it there, or the project does not use work packages.
+ * `null` where OpenProject refuses something of one project: the account has
+ * no right to it there, or the project does not use work packages.
  */
 async function unlessRefused<T>(answer: Promise<T>): Promise<T | null> {
   try {
@@ -303,11 +302,13 @@ export class WorkPackageReader {
     const results = await inBatches(projects, 5, read);
     const found = results.flatMap(result => (result === null ? [] : [result]));
     if (projects.length > 0 && found.length === 0) {
-      const names = projects.map(({ identifier }) => identifier).join(', ');
-      this.source.logger.error(
-        `OpenProject shows the bot no work packages of ${names}; does its role allow it, and is the module turned on?`,
-      );
-      throw new OpenProjectUnavailableError(ACCOUNT_REFUSED);
+      if (this.source.userRef === undefined) {
+        const names = projects.map(({ identifier }) => identifier).join(', ');
+        this.source.logger.error(
+          `OpenProject shows the bot no work packages of ${names}; does its role allow it, and is the module turned on?`,
+        );
+      }
+      throw this.source.noPermissionError();
     }
     return found;
   }

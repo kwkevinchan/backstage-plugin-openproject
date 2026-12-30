@@ -75,7 +75,7 @@ export class WorkPackageDetailReader {
   async getActivities(scope: EntityScope, id: number): Promise<ActivityPage> {
     await this.getDetail(scope, id);
     return this.source.cached(
-      `activities:${id}`,
+      `activities:${await this.source.versionedWorkPackage(id)}`,
       () => this.loadActivities(id),
       notFoundText(id),
     );
@@ -85,7 +85,7 @@ export class WorkPackageDetailReader {
   async getComments(scope: EntityScope, id: number): Promise<ActivityDto[]> {
     await this.getDetail(scope, id);
     return this.source.cached(
-      `comments:${id}`,
+      `comments:${await this.source.versionedWorkPackage(id)}`,
       async () => {
         const activities = await this.source.client.listActivities(id);
         return this.toActivityDtos(
@@ -100,7 +100,7 @@ export class WorkPackageDetailReader {
 
   private async readDetail(id: number): Promise<WorkPackageDetail> {
     return this.source.cached(
-      `detail:${id}`,
+      `detail:${await this.source.versionedWorkPackage(id)}`,
       () => this.loadDetail(id),
       notFoundText(id),
     );
@@ -108,7 +108,7 @@ export class WorkPackageDetailReader {
 
   private async loadDetail(id: number): Promise<WorkPackageDetail> {
     const { client, instance } = this.source;
-    // Alone and first: OpenProject answers 404 here for one that the bot
+    // Alone and first: OpenProject answers 404 here for one that the account
     // cannot see, but 400 to a filter with its id.
     const workPackage = await client.getWorkPackage(id);
     const [statuses, childPage, relations, allowed] = await Promise.all([
@@ -174,7 +174,7 @@ export class WorkPackageDetailReader {
   private async readAllowedStatuses(
     workPackage: HalWorkPackage,
   ): Promise<{ id: number; name: string }[]> {
-    // The link is only there when the bot may change the work package.
+    // The link is only there when the account may change the work package.
     if (!halLink(workPackage, 'updateImmediately')) return [];
     const statuses = await this.source.client.listAllowedStatuses(
       workPackage.id,

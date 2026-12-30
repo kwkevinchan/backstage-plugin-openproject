@@ -47,7 +47,7 @@ export interface CreateWorkPackageRequest {
 export interface CreateWorkPackageResult {
   // (undocumented)
   id: number;
-  responsibleSet: boolean;
+  responsibleSet?: boolean;
   url: string;
 }
 

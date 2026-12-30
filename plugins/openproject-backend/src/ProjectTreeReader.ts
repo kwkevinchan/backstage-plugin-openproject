@@ -119,7 +119,7 @@ export class ProjectTreeReader {
     const own = project && numbers.get(project.id);
     const parts = children
       .map(child => this.toDto(child, projects, numbers))
-      // The bot cannot see it, for example because it is archived.
+      // The account cannot see it, for example because it is archived.
       .filter(({ projectCount }) => projectCount > 0);
     const total = (name: keyof Numbers) =>
       parts.reduce((sum, { node }) => sum + node[name], own?.[name] ?? 0);

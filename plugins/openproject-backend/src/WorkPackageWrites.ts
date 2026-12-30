@@ -22,8 +22,9 @@ import type {
   CreateWorkPackageResult,
   UpdateStatusResult,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
-import type { AuthorReader } from './author';
+import type { Accounts } from './accounts';
 import type { EntityScope, EntityScopeReader } from './scope';
+import type { OpenProjectSource } from './OpenProjectSource';
 import type { WorkPackageWriter } from './WorkPackageWriter';
 
 /**
@@ -33,9 +34,9 @@ import type { WorkPackageWriter } from './WorkPackageWriter';
 export class WorkPackageWrites {
   constructor(
     private readonly options: {
-      authors: AuthorReader;
+      accounts: Accounts;
       scopes: EntityScopeReader;
-      writer: WorkPackageWriter;
+      writerFor: (source: OpenProjectSource) => WorkPackageWriter;
     },
   ) {}
 
@@ -48,9 +49,13 @@ export class WorkPackageWrites {
     },
   ): Promise<CreateWorkPackageResult> {
     const { responsible, ...fields } = request;
-    const author = await this.options.authors.read(credentials, responsible);
+    const { accounts, writerFor } = this.options;
+    const { source, author } = await accounts.forWrite(
+      credentials,
+      responsible,
+    );
     const scope = await this.readScope(entityRef, credentials);
-    return this.options.writer.create(scope, author, fields);
+    return writerFor(source).create(scope, author, fields);
   }
 
   async addComment(
@@ -59,9 +64,10 @@ export class WorkPackageWrites {
     id: number,
     request: { comment: string; project?: string },
   ): Promise<AddCommentResult> {
-    const author = await this.options.authors.read(credentials);
+    const { accounts, writerFor } = this.options;
+    const { source, author } = await accounts.forWrite(credentials);
     const scope = await this.readScope(entityRef, credentials);
-    return this.options.writer.addComment(scope, author, id, request);
+    return writerFor(source).addComment(scope, author, id, request);
   }
 
   async updateStatus(
@@ -70,9 +76,10 @@ export class WorkPackageWrites {
     id: number,
     request: { status: string; project?: string },
   ): Promise<UpdateStatusResult> {
-    await this.options.authors.read(credentials);
+    const { accounts, writerFor } = this.options;
+    const { source } = await accounts.forWrite(credentials);
     const scope = await this.readScope(entityRef, credentials);
-    return this.options.writer.updateStatus(scope, id, request);
+    return writerFor(source).updateStatus(scope, id, request);
   }
 
   /** Writes reach the whole project tree without being asked. */

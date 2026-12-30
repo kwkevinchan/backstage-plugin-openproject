@@ -134,7 +134,7 @@ describe('the webhook', () => {
           _links: { workPackage: { href: '/api/v3/work_packages/92' } },
         },
       },
-      ['work-packages/92/activities'],
+      ['work-packages/92', 'work-packages/92/activities'],
     ],
     [
       'a work package of another project',

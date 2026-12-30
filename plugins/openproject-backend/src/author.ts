@@ -24,13 +24,16 @@ import { InputError, NotAllowedError } from '@backstage/errors';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
 import { withCode } from './errors';
 
-/** Who is behind a write. In OpenProject the bot does all of them. */
+/** Who is behind a write that the bot does in OpenProject. */
 export interface Author {
   /** For the first line of a description or a comment. */
   label: string;
   /** The person to make accountable. */
   email?: string;
 }
+
+const pluginOf = ({ subject }: BackstageServicePrincipal): string =>
+  subject.replace(/^plugin:/, '');
 
 /** Decides who may write, and finds out who it is. */
 export class AuthorReader {
@@ -86,18 +89,37 @@ export class AuthorReader {
    * @throws NotAllowedError when the caller is not one of the allowed plugins.
    */
   checkCalledByPlugin(credentials: BackstageCredentials): void {
-    const { auth } = this.options;
-    const caller = auth.isPrincipal(credentials, 'user')
-      ? credentials.principal.actor
-      : auth.isPrincipal(credentials, 'service') && credentials.principal;
+    const caller = this.callerOf(credentials);
     if (!caller) {
       throw new NotAllowedError('Only a plugin can do this, not a user');
     }
     this.checkPlugin(caller);
   }
 
-  private checkPlugin({ subject }: BackstageServicePrincipal): string {
-    const plugin = subject.replace(/^plugin:/, '');
+  /** Whether one of the allowed plugins calls, with or without a user. */
+  isAllowedPlugin(credentials: BackstageCredentials): boolean {
+    const caller = this.callerOf(credentials);
+    return (
+      caller !== undefined &&
+      this.options.allowedPlugins.includes(pluginOf(caller))
+    );
+  }
+
+  /** The plugin that calls, if it is not a user in person. */
+  private callerOf(
+    credentials: BackstageCredentials,
+  ): BackstageServicePrincipal | undefined {
+    const { auth } = this.options;
+    if (auth.isPrincipal(credentials, 'user')) {
+      return credentials.principal.actor;
+    }
+    return auth.isPrincipal(credentials, 'service')
+      ? credentials.principal
+      : undefined;
+  }
+
+  private checkPlugin(principal: BackstageServicePrincipal): string {
+    const plugin = pluginOf(principal);
     if (!this.options.allowedPlugins.includes(plugin)) {
       throw new NotAllowedError(
         `'${plugin}' is not in openproject.write.allowedPlugins`,
