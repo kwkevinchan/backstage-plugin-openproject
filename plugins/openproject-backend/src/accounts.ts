@@ -18,7 +18,7 @@ import type {
   AuthService,
   BackstageCredentials,
 } from '@backstage/backend-plugin-api';
-import { InputError, NotAllowedError } from '@backstage/errors';
+import { InputError, NotAllowedError, toError } from '@backstage/errors';
 import {
   OpenProjectClient,
   type OpenProjectConfig,
@@ -101,7 +101,10 @@ export class Accounts {
       fetch: async (url, init) => {
         const response = await fetch(url, init);
         if (response.status === 401) {
-          await userAuth.reject(userRef, accessToken);
+          // The answer counts, also when this could not be written down.
+          await userAuth.reject(userRef, accessToken).catch(error => {
+            bot.logger.warn('Could not give up a token', toError(error));
+          });
         }
         return response;
       },
