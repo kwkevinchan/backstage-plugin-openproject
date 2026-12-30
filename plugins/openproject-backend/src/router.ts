@@ -14,11 +14,14 @@
  * limitations under the License.
  */
 
-import type { HttpAuthService } from '@backstage/backend-plugin-api';
+import type {
+  BackstageCredentials,
+  HttpAuthService,
+} from '@backstage/backend-plugin-api';
 import express, { type Request, type Router } from 'express';
 import PromiseRouter from 'express-promise-router';
 import { parseId, parseListQuery } from './listQuery';
-import type { ProjectTreeReader } from './ProjectTreeReader';
+import type { Readers } from './readers';
 import type { EntityScope, EntityScopeReader } from './scope';
 import {
   addCommentSchema,
@@ -26,8 +29,6 @@ import {
   parseBody,
   updateStatusSchema,
 } from './writeRequests';
-import type { WorkPackageDetailReader } from './WorkPackageDetailReader';
-import type { WorkPackageReader } from './WorkPackageReader';
 import type { WorkPackageWrites } from './WorkPackageWrites';
 
 const ENTITY = '/entity/:kind/:namespace/:name';
@@ -36,13 +37,12 @@ const ENTITY = '/entity/:kind/:namespace/:name';
 export async function createRouter(options: {
   httpAuth: HttpAuthService;
   scopes: EntityScopeReader;
-  workPackages: WorkPackageReader;
-  details: WorkPackageDetailReader;
-  trees: ProjectTreeReader;
+  /** What the caller reads OpenProject with. */
+  readersFor: (credentials: BackstageCredentials) => Promise<Readers>;
   /** Without it the routes that change something do not exist. */
   writes?: WorkPackageWrites;
 }): Promise<Router> {
-  const { httpAuth, scopes, workPackages, details, trees, writes } = options;
+  const { httpAuth, scopes, writes } = options;
   const router = PromiseRouter();
   router.use(express.json());
 
@@ -82,37 +82,46 @@ export async function createRouter(options: {
       ? treeScopeOf(req)
       : scopeOf(req, { includeSubprojects: true });
 
+  const readersOf = async (req: Request) =>
+    options.readersFor(await httpAuth.credentials(req));
+
   router.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
 
   router.get(`${ENTITY}/summary`, async (req, res) => {
     const { scope, query } = await listScopeOf(req);
+    const { workPackages } = await readersOf(req);
     res.json(await workPackages.getSummary(scope, query));
   });
 
   router.get(`${ENTITY}/work-packages`, async (req, res) => {
     const { scope, query } = await listScopeOf(req);
+    const { workPackages } = await readersOf(req);
     res.json(await workPackages.listWorkPackages(scope, query));
   });
 
   router.get(`${ENTITY}/work-packages/:id`, async (req, res) => {
     const scope = await detailScopeOf(req);
+    const { details } = await readersOf(req);
     res.json(await details.getDetail(scope, parseId(req.params.id)));
   });
 
   router.get(`${ENTITY}/work-packages/:id/activities`, async (req, res) => {
     const scope = await detailScopeOf(req);
+    const { details } = await readersOf(req);
     res.json(await details.getActivities(scope, parseId(req.params.id)));
   });
 
   router.get(`${ENTITY}/filter-options`, async (req, res) => {
     const { scope, query } = await listScopeOf(req);
+    const { workPackages } = await readersOf(req);
     res.json(await workPackages.getFilterOptions(scope, query));
   });
 
   router.get(`${ENTITY}/versions`, async (req, res) => {
     const { scope, query } = await listScopeOf(req);
+    const { workPackages } = await readersOf(req);
     res.json(await workPackages.getVersions(scope, query));
   });
 
@@ -122,6 +131,7 @@ export async function createRouter(options: {
       { kind, namespace, name },
       await httpAuth.credentials(req),
     );
+    const { trees } = await readersOf(req);
     res.json(await trees.addNumbers(tree));
   });
 

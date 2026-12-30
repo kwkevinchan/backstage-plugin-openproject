@@ -15,14 +15,19 @@
  */
 
 import type { Server } from 'node:http';
+import type { BackstageCredentials } from '@backstage/backend-plugin-api';
 import {
   mockCredentials,
   mockServices,
   TestDatabases,
 } from '@backstage/backend-test-utils';
-import { OpenProjectClient } from '@kwkevinchan/backstage-plugin-openproject-common';
+import { actionsRegistryServiceMock } from '@backstage/backend-test-utils/alpha';
+import {
+  halLink,
+  OpenProjectClient,
+} from '@kwkevinchan/backstage-plugin-openproject-common';
 import request from 'supertest';
-import { startOpenProjectBackend } from '../__testUtils__/backend';
+import { component, startOpenProjectBackend } from '../__testUtils__/backend';
 import { OpenProjectBrowser } from '../__testUtils__/OpenProjectBrowser';
 import { OAuthClient } from './OAuthClient';
 import { UserAuth } from './UserAuth';
@@ -58,10 +63,32 @@ describeWithServer('user authorization with an OpenProject server', () => {
     baseUrl: baseUrl!,
     token: 'local-development-bot-token',
   };
+  const authorization = mockCredentials.user.header();
   const dana = new OpenProjectBrowser(baseUrl!);
+  let admin: OpenProjectClient;
+  /** Work packages to delete, because other tests count them. */
+  const undo: number[] = [];
 
   beforeAll(async () => {
+    admin = new OpenProjectClient({
+      baseUrl: baseUrl!,
+      token: 'local-development-admin-token',
+    });
     await dana.signIn('dana', 'Local-development-1');
+  });
+
+  afterAll(async () => {
+    for (const id of undo) {
+      await fetch(`${baseUrl}/api/v3/work_packages/${id}`, {
+        method: 'DELETE',
+        headers: {
+          authorization: `Basic ${btoa(
+            'apikey:local-development-admin-token',
+          )}`,
+          'content-type': 'application/json',
+        },
+      });
+    }
   });
 
   const nameOf = async (accessToken: string) =>
@@ -72,7 +99,10 @@ describeWithServer('user authorization with an OpenProject server', () => {
       }).getCurrentUser()
     ).name;
 
-  it('connects a user, reads as them, and disconnects', async () => {
+  /** Starts the plugin, and connects its user to the account of Dana. */
+  const startConnected = async (
+    options: Partial<Parameters<typeof startOpenProjectBackend>[0]> = {},
+  ) => {
     const discovery = mockServices.discovery.mock({
       getExternalBaseUrl: async () => PLUGIN_URL,
     });
@@ -81,17 +111,9 @@ describeWithServer('user authorization with an OpenProject server', () => {
       identity: 'user',
       entities: [],
       services: [discovery.factory],
+      ...options,
     });
     const server = backend.server as unknown as Server;
-    const authorization = mockCredentials.user.header();
-    const status = async () =>
-      (
-        await request(server)
-          .get('/api/openproject/auth/status')
-          .set({ authorization })
-      ).body;
-    expect(await status()).toEqual({ status: 'not_connected' });
-
     const start = await request(server)
       .post('/api/openproject/auth/start')
       .set({ authorization });
@@ -99,10 +121,21 @@ describeWithServer('user authorization with an OpenProject server', () => {
     expect(callback.origin + callback.pathname).toBe(
       `${PLUGIN_URL}/auth/callback`,
     );
-    const page = await request(server)
+    await request(server)
       .get(`/api/openproject/auth/callback${callback.search}`)
-      .set('cookie', start.get('set-cookie')!);
-    expect(page.status).toBe(200);
+      .set('cookie', start.get('set-cookie')!)
+      .expect(200);
+    return server;
+  };
+
+  it('connects a user, and disconnects', async () => {
+    const server = await startConnected();
+    const status = async () =>
+      (
+        await request(server)
+          .get('/api/openproject/auth/status')
+          .set({ authorization })
+      ).body;
     expect(await status()).toEqual({
       status: 'connected',
       accountName: 'Dana Miller',
@@ -113,6 +146,43 @@ describeWithServer('user authorization with an OpenProject server', () => {
       .set({ authorization })
       .expect(204);
     expect(await status()).toEqual({ status: 'not_connected' });
+  });
+
+  it('uses the account of the user when a plugin calls for them', async () => {
+    const actions = actionsRegistryServiceMock();
+    await startConnected({
+      actions,
+      write: { enabled: true, allowedPlugins: ['scaffolder'] },
+      entities: [
+        component('api', { 'openproject.org/project': 'payment-api' }),
+      ],
+    });
+    const callFor = (plugin: string) =>
+      mockCredentials.user(USER, { actor: { subject: `plugin:${plugin}` } });
+    const create = async (plugin: string) => {
+      const { output } = await actions.invoke({
+        id: 'test:create-work-package',
+        input: { entityRef: 'component:api', subject: `Created by ${plugin}` },
+        credentials: callFor(plugin),
+      });
+      const { id } = output as { id: number };
+      undo.push(id);
+      return halLink(await admin.getWorkPackage(id), 'author')?.title;
+    };
+    const list = (credentials: BackstageCredentials) =>
+      actions.invoke({
+        id: 'test:list-work-packages',
+        input: { entityRef: 'component:api' },
+        credentials,
+      });
+
+    expect(await create('ai-chat')).toBe('Dana Miller');
+    expect(await create('scaffolder')).toBe('Backstage Bot');
+    await expect(list(callFor('scaffolder'))).resolves.toBeDefined();
+    // Reading needs a user, also for a plugin that may write as the bot.
+    await expect(
+      list(mockCredentials.service('plugin:scaffolder')),
+    ).rejects.toThrow('this call has no user');
   });
 
   it('refreshes an expired token once for several requests', async () => {

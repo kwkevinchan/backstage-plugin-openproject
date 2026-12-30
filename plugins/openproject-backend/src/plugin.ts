@@ -15,6 +15,7 @@
  */
 
 import {
+  type BackstageCredentials,
   coreServices,
   createBackendPlugin,
 } from '@backstage/backend-plugin-api';
@@ -25,18 +26,17 @@ import {
   OpenProjectClient,
   readOpenProjectConfig,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
+import { Accounts } from './accounts';
 import { registerReadActions, registerWriteActions } from './actions';
 import { AuthorReader } from './author';
 import { OpenProjectSource } from './OpenProjectSource';
 import { ProjectCreator } from './ProjectCreator';
-import { ProjectTreeReader } from './ProjectTreeReader';
+import { createReaders } from './readers';
 import { withRefusalLog } from './refusalLog';
 import { createRouter } from './router';
 import { EntityScopeReader } from './scope';
 import { createWebhookRouter } from './webhook';
 import { createUserAuth } from './userAuth';
-import { WorkPackageDetailReader } from './WorkPackageDetailReader';
-import { WorkPackageReader } from './WorkPackageReader';
 import { WorkPackageWriter } from './WorkPackageWriter';
 import { WorkPackageWrites } from './WorkPackageWrites';
 
@@ -84,39 +84,58 @@ export const openProjectPlugin = createBackendPlugin({
           `Using OpenProject instance '${instance.name}' at ${instance.baseUrl}`,
         );
 
-        const source = new OpenProjectSource({
+        const bot = new OpenProjectSource({
           client: new OpenProjectClient(instance),
           instance,
           cache,
           logger,
         });
-        const { write } = openProject;
+        const users =
+          instance.userAuth &&
+          (await createUserAuth({
+            instance,
+            userAuth: instance.userAuth,
+            appBaseUrl: config.getString('app.baseUrl'),
+            database,
+            discovery,
+            httpAuth,
+            logger,
+            scheduler,
+          }));
+        const { identity, write } = openProject;
+        const authors = new AuthorReader({
+          auth,
+          catalog,
+          allowedPlugins: write.allowedPlugins,
+        });
+        const accounts = new Accounts({
+          auth,
+          identity,
+          bot,
+          authors,
+          userAuth: users?.userAuth,
+        });
         const scopes = new EntityScopeReader({ catalog, config: openProject });
-        const { maxProjectsPerQuery } = openProject.tree;
-        const workPackages = new WorkPackageReader(source, {
-          maxProjectsPerQuery,
-        });
-        const details = new WorkPackageDetailReader(source, {
-          withAllowedStatuses: write.enabled,
-        });
+        const readersFor = async (credentials: BackstageCredentials) =>
+          createReaders(await accounts.forRead(credentials), openProject);
         const registry = withRefusalLog(actionsRegistry);
-        registerReadActions(registry, { scopes, workPackages, details });
+        registerReadActions(registry, { scopes, readersFor });
 
         let writes: WorkPackageWrites | undefined;
         if (write.enabled) {
-          const authors = new AuthorReader({
-            auth,
-            catalog,
-            allowedPlugins: write.allowedPlugins,
-          });
           writes = new WorkPackageWrites({
-            authors,
+            accounts,
             scopes,
-            writer: new WorkPackageWriter(source, details),
+            writerFor: source =>
+              new WorkPackageWriter(
+                source,
+                createReaders(source, openProject).details,
+              ),
           });
           registerWriteActions(registry, {
             writes,
-            projects: new ProjectCreator(source, authors),
+            projects: new ProjectCreator(bot, authors),
+            identity,
           });
         }
 
@@ -125,7 +144,7 @@ export const openProjectPlugin = createBackendPlugin({
           httpRouter.use(
             createWebhookRouter({
               secret: instance.webhookSecret,
-              source,
+              source: bot,
               events,
               logger,
             }),
@@ -135,18 +154,8 @@ export const openProjectPlugin = createBackendPlugin({
             allow: 'unauthenticated',
           });
         }
-        if (instance.userAuth) {
-          const { router } = await createUserAuth({
-            instance,
-            userAuth: instance.userAuth,
-            appBaseUrl: config.getString('app.baseUrl'),
-            database,
-            discovery,
-            httpAuth,
-            logger,
-            scheduler,
-          });
-          httpRouter.use(router);
+        if (users) {
+          httpRouter.use(users.router);
           // The way back from OpenProject; it checks the user by the cookie.
           httpRouter.addAuthPolicy({
             path: '/auth/callback',
@@ -157,9 +166,7 @@ export const openProjectPlugin = createBackendPlugin({
           await createRouter({
             httpAuth,
             scopes,
-            workPackages,
-            details,
-            trees: new ProjectTreeReader(source, { maxProjectsPerQuery }),
+            readersFor,
             writes,
           }),
         );

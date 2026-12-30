@@ -170,8 +170,11 @@ export interface CreateWorkPackageResult {
   id: number;
   /** The work package in OpenProject. */
   url: string;
-  /** True when the person behind the request is accountable for it. */
-  responsibleSet: boolean;
+  /**
+   * Whether the person behind the request is accountable for it. Missing when
+   * they created it with their own account.
+   */
+  responsibleSet?: boolean;
 }
 
 /**

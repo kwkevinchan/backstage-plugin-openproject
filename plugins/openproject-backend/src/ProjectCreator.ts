@@ -18,7 +18,6 @@ import type { BackstageCredentials } from '@backstage/backend-plugin-api';
 import type { HalProject } from '@kwkevinchan/backstage-plugin-openproject-common';
 import type { AuthorReader } from './author';
 import { toProjectDto } from './dto';
-import { toWriteError } from './errors';
 import type { OpenProjectSource } from './OpenProjectSource';
 
 /**
@@ -46,7 +45,7 @@ export class ProjectCreator {
     const { parent, ...fields } = request;
     const parents =
       parent === undefined ? [] : await this.source.getProjects([parent]);
-    const { client, instance, logger } = this.source;
+    const { client, instance } = this.source;
     let created: HalProject;
     try {
       created = await client.createProject({
@@ -54,10 +53,10 @@ export class ProjectCreator {
         parentId: parents[0]?.id,
       });
     } catch (error) {
-      throw toWriteError(error, logger);
+      throw this.source.toWriteError(error);
     }
     const { id, identifier, url } = toProjectDto(instance.baseUrl, created);
-    await this.source.markProjectEdited({ id, identifier });
+    await this.source.markProjectEdited(id);
     return { id, identifier, url };
   }
 }

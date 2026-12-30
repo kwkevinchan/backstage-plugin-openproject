@@ -14,17 +14,20 @@
  * limitations under the License.
  */
 
+import type { BackstageCredentials } from '@backstage/backend-plugin-api';
 import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha';
 import { parseEntityRef } from '@backstage/catalog-model';
 import { InputError, NotFoundError } from '@backstage/errors';
-import type { WorkPackageDto } from '@kwkevinchan/backstage-plugin-openproject-common';
+import type {
+  OpenProjectConfig,
+  WorkPackageDto,
+} from '@kwkevinchan/backstage-plugin-openproject-common';
 import { z } from 'zod/v3';
 import { toPlainText } from './html';
 import { parseListQuery } from './listQuery';
 import type { ProjectCreator } from './ProjectCreator';
+import type { Readers } from './readers';
 import type { EntityScopeReader } from './scope';
-import type { WorkPackageDetailReader } from './WorkPackageDetailReader';
-import type { WorkPackageReader } from './WorkPackageReader';
 import type { WorkPackageWrites } from './WorkPackageWrites';
 import {
   addCommentSchema,
@@ -98,11 +101,11 @@ export function registerReadActions(
   registry: ActionsRegistryService,
   options: {
     scopes: EntityScopeReader;
-    workPackages: WorkPackageReader;
-    details: WorkPackageDetailReader;
+    /** What the caller reads OpenProject with. */
+    readersFor: (credentials: BackstageCredentials) => Promise<Readers>;
   },
 ): void {
-  const { scopes, workPackages, details } = options;
+  const { scopes, readersFor } = options;
 
   registry.register({
     name: 'get-work-package',
@@ -135,6 +138,7 @@ export function registerReadActions(
     },
     attributes: { readOnly: true, destructive: false, idempotent: true },
     action: async ({ input: { id }, credentials }) => {
+      const { details } = await readersFor(credentials);
       const project = await details.getProjectIdentifier(id);
       const entityRef = await scopes.findEntityRef(project, credentials);
       // The same text as for one that does not exist.
@@ -195,6 +199,7 @@ export function registerReadActions(
         credentials,
         { includeSubprojects },
       );
+      const { workPackages } = await readersFor(credentials);
       const page = await workPackages.listWorkPackages(scope, {
         ...parseListQuery({ status: input.status }),
         includeSubprojects,
@@ -216,9 +221,14 @@ export function registerReadActions(
 /** Registers the actions that change OpenProject. */
 export function registerWriteActions(
   registry: ActionsRegistryService,
-  options: { writes: WorkPackageWrites; projects: ProjectCreator },
+  options: {
+    writes: WorkPackageWrites;
+    projects: ProjectCreator;
+    identity: OpenProjectConfig['identity'];
+  },
 ): void {
-  const { writes, projects } = options;
+  const { writes, projects, identity } = options;
+  const isBot = identity === 'bot';
 
   registry.register({
     name: 'create-project',
@@ -239,8 +249,11 @@ export function registerWriteActions(
   registry.register({
     name: 'create-work-package',
     title: 'Create an OpenProject work package',
-    description:
-      'Creates a work package in the OpenProject project of a catalog entity. The author is always the bot account; the user behind the request becomes accountable for it when OpenProject knows their email address.',
+    description: `Creates a work package in the OpenProject project of a catalog entity. ${
+      isBot
+        ? 'The author is always the bot account; the user behind the request becomes accountable for it when OpenProject knows their email address.'
+        : 'The author is the user behind the request.'
+    }`,
     schema: {
       input: () =>
         createWorkPackageSchema.extend({
@@ -256,7 +269,7 @@ export function registerWriteActions(
         z.object({
           id: z.number(),
           url: z.string(),
-          responsibleSet: z.boolean(),
+          responsibleSet: z.boolean().optional(),
         }),
     },
     attributes: { readOnly: false, destructive: false, idempotent: false },
@@ -272,8 +285,11 @@ export function registerWriteActions(
   registry.register({
     name: 'add-comment',
     title: 'Comment on an OpenProject work package',
-    description:
-      'Adds a comment to a work package in the OpenProject projects of a catalog entity. OpenProject shows the bot account as its author; the comment starts with the name of the user or plugin behind the request.',
+    description: `Adds a comment to a work package in the OpenProject projects of a catalog entity. ${
+      isBot
+        ? 'OpenProject shows the bot account as its author; the comment starts with the name of the user or plugin behind the request.'
+        : 'OpenProject shows the user behind the request as its author.'
+    }`,
     schema: {
       input: () =>
         addCommentSchema.extend({ entityRef: entityRefSchema, id: idSchema }),

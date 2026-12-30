@@ -18,7 +18,7 @@ import type {
   CacheService,
   LoggerService,
 } from '@backstage/backend-plugin-api';
-import { NotFoundError } from '@backstage/errors';
+import { NotAllowedError, NotFoundError } from '@backstage/errors';
 import type { JsonValue } from '@backstage/types';
 import {
   OpenProjectApiError,
@@ -28,32 +28,51 @@ import {
   type StatusDto,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { toProjectDto, toStatusDto } from './dto';
-import { toUpstreamError } from './errors';
+import {
+  ACCOUNT_REFUSED,
+  NO_PERMISSION,
+  OpenProjectUnavailableError,
+  toUpstreamError,
+  toWriteError,
+  withCode,
+} from './errors';
 import type { EntityScope } from './scope';
 
 /**
- * OpenProject as the bot account sees it, behind the cache.
+ * OpenProject as one account sees it, behind the cache: the bot, or the user
+ * in `userRef`.
  *
  * It does not check who asks: callers get the scope from
- * `EntityScopeReader`, which does. The answers are the same for every user,
- * so the cache keys name no user.
+ * `EntityScopeReader`, which does. An answer is kept for its account only.
+ * What marks answers as out of date is the same for all accounts, so a change
+ * by one of them, or a webhook, reaches the others.
  */
 export class OpenProjectSource {
   readonly client: OpenProjectClient;
   readonly instance: OpenProjectInstanceConfig;
   private readonly cache: CacheService;
   readonly logger: LoggerService;
+  /** The user whose account it is. Missing for the bot. */
+  readonly userRef?: string;
 
   constructor(options: {
     client: OpenProjectClient;
     instance: OpenProjectInstanceConfig;
     cache: CacheService;
     logger: LoggerService;
+    userRef?: string;
   }) {
     this.client = options.client;
     this.instance = options.instance;
     this.cache = options.cache;
     this.logger = options.logger;
+    this.userRef = options.userRef;
+  }
+
+  /** The same OpenProject with the account of a user. */
+  as(userRef: string, client: OpenProjectClient): OpenProjectSource {
+    const { instance, cache, logger } = this;
+    return new OpenProjectSource({ client, instance, cache, logger, userRef });
   }
 
   /**
@@ -65,7 +84,8 @@ export class OpenProjectSource {
     load: () => Promise<T>,
     notFound?: string,
   ): Promise<T> {
-    const fullKey = `${this.instance.name}:${key}`;
+    const account = this.userRef ? `as:${this.userRef}` : 'bot';
+    const fullKey = `${this.instance.name}:${account}:${key}`;
     const hit = await this.cache.get<JsonValue>(fullKey);
     if (hit !== undefined) return hit as T;
 
@@ -73,7 +93,7 @@ export class OpenProjectSource {
     try {
       value = await load();
     } catch (error) {
-      throw toUpstreamError(error, { notFound, logger: this.logger });
+      throw this.toReadError(error, notFound);
     }
     await this.cache.set(fullKey, value as JsonValue, {
       ttl: this.instance.cacheTtlMs,
@@ -81,62 +101,99 @@ export class OpenProjectSource {
     return value;
   }
 
+  /** The error for the caller when a request that reads fails. */
+  toReadError(error: unknown, notFound?: string): Error {
+    return toUpstreamError(error, {
+      notFound,
+      asUser: this.userRef !== undefined,
+      logger: this.logger,
+    });
+  }
+
+  /** The error for the caller when a request that changes something fails. */
+  toWriteError(error: unknown): Error {
+    return toWriteError(error, {
+      asUser: this.userRef !== undefined,
+      logger: this.logger,
+    });
+  }
+
+  /** The error when the account may see nothing of what it asked for. */
+  noPermissionError(): Error {
+    return this.userRef === undefined
+      ? new OpenProjectUnavailableError(ACCOUNT_REFUSED)
+      : withCode(
+          new NotAllowedError(NO_PERMISSION.message),
+          NO_PERMISSION.code,
+        );
+  }
+
   /**
    * The id of a project with its version number, for the key of an answer
    * that depends on the project. Another version means another key.
    */
   async versionedId(projectId: number): Promise<string> {
+    return this.versioned(`version:${projectId}`, projectId);
+  }
+
+  /** The same for what belongs to one work package. */
+  async versionedWorkPackage(id: number): Promise<string> {
+    return this.versioned(`wpVersion:${id}`, id);
+  }
+
+  /** The same for the projects themselves: which there are, and their names. */
+  private async versionedProjects(name: string): Promise<string> {
+    return this.versioned('projectsVersion', name);
+  }
+
+  private async versioned(key: string, name: string | number): Promise<string> {
     const version = await this.cache.get<number>(
-      `${this.instance.name}:version:${projectId}`,
+      `${this.instance.name}:${key}`,
     );
-    return `${projectId}@${version ?? 0}`;
+    return `${name}@${version ?? 0}`;
+  }
+
+  private async setVersion(key: string): Promise<void> {
+    // The time and not a counter: two changes at once must not end up with
+    // the same number, nor a lost entry with one that was in use before.
+    await this.cache.set(`${this.instance.name}:${key}`, Date.now());
   }
 
   /** Makes every answer that depends on the project out of date. */
   async markProjectChanged(projectId: number): Promise<void> {
-    // The time and not a counter: two changes at once must not end up with
-    // the same number, nor a lost entry with one that was in use before.
-    await this.cache.set(
-      `${this.instance.name}:version:${projectId}`,
-      Date.now(),
-    );
+    await this.setVersion(`version:${projectId}`);
   }
 
   /** Makes the name of the project out of date too. */
-  async markProjectEdited(project: {
-    id: number;
-    identifier: string;
-  }): Promise<void> {
+  async markProjectEdited(projectId: number): Promise<void> {
     await Promise.all([
-      this.cache.delete(`${this.instance.name}:project:${project.identifier}`),
-      this.cache.delete(`${this.instance.name}:projects`),
-      this.markProjectChanged(project.id),
+      this.setVersion('projectsVersion'),
+      this.markProjectChanged(projectId),
     ]);
   }
 
   /** Makes everything about the work package out of date, lists included. */
   async markWorkPackageChanged(id: number, projectId: number): Promise<void> {
     await Promise.all([
-      this.cache.delete(`${this.instance.name}:detail:${id}`),
       this.markCommentsChanged(id),
       this.markProjectChanged(projectId),
     ]);
   }
 
-  /** Makes the activity of the work package out of date. */
+  /** Makes the work package itself and its activity out of date. */
   async markCommentsChanged(id: number): Promise<void> {
-    await Promise.all([
-      this.cache.delete(`${this.instance.name}:activities:${id}`),
-      this.cache.delete(`${this.instance.name}:comments:${id}`),
-    ]);
+    await this.setVersion(`wpVersion:${id}`);
   }
 
   async getProjects(identifiers: string[]): Promise<ProjectDto[]> {
     return Promise.all(
-      identifiers.map(identifier => {
-        const notFound = `OpenProject project '${identifier}' not found`;
+      identifiers.map(async identifier => {
+        const notFound =
+          this.userRef === undefined
+            ? `OpenProject project '${identifier}' not found`
+            : `OpenProject project '${identifier}' not found, or you have no access to it in OpenProject`;
         return this.cached(
-          `project:${identifier}`,
+          await this.versionedProjects(`project:${identifier}`),
           async () => {
             const project = await this.client.getProject(identifier);
             // Only an administrator can still read an archived one, and no
@@ -152,7 +209,7 @@ export class OpenProjectSource {
 
   /**
    * The projects of a scope. The catalog can still have a subproject that is
-   * gone from OpenProject, or that the bot lost access to. It is left out
+   * gone from OpenProject, or that the account cannot see. It is left out
    * until the next import removes it; a project in the annotation of the
    * entity itself has to be there.
    *
@@ -180,9 +237,9 @@ export class OpenProjectSource {
     return projects.flat();
   }
 
-  /** The active projects that the bot can see. */
+  /** The active projects that the account can see. */
   async getAllProjects(): Promise<ProjectDto[]> {
-    return this.cached('projects', async () => {
+    return this.cached(await this.versionedProjects('projects'), async () => {
       const projects: ProjectDto[] = [];
       for (let offset = 1; ; offset++) {
         const page = await this.client.listProjects({
@@ -208,7 +265,7 @@ export class OpenProjectSource {
     );
   }
 
-  /** The bot sees only people that it shares a project with. */
+  /** An account sees only people that it shares a project with. */
   async getUserName(id: number): Promise<string | undefined> {
     const { name } = await this.cached<{ name?: string }>(
       `user:${id}`,
