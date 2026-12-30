@@ -1,5 +1,13 @@
 # @kwkevinchan/backstage-plugin-openproject-common
 
+## 0.1.1
+
+### Patch Changes
+
+- fbd8f89: A work package without a `type` can be created in a project that has no type
+  named `Task`, for example in an OpenProject that is not in English. OpenProject
+  chooses the type then.
+
 ## 0.1.0
 
 ### Minor Changes
