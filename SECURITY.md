@@ -40,8 +40,13 @@ user, and OpenProject applies their permissions. These limits remain:
   who is connected.** The tokens are encrypted with AES-256-GCM. Keep the key
   out of the backups of the database. By default only access tokens are kept,
   which expire after 2 hours. With `storeRefreshToken: true` a leak lasts until
-  the OAuth application is deleted in OpenProject. The README has the steps for
-  a leak.
+  the OAuth application is deleted in OpenProject. With tokens from Keycloak and
+  without `offline_access`, it lasts until the sign-in at Keycloak ends, by
+  default after at most 10 hours. The README has the steps for a leak.
+- **A proxy that signs people in to OpenProject with a header can mix them up**
+  when it is set up wrong, and then a user connects the account of somebody
+  else. Set the secret of the header, and compare the account name that the tab
+  with the work packages shows.
 - **A token has all rights of the user in the API**, also those of an
   administrator. OpenProject has no scope for reading only or for one project.
 - **The search shows results by the permissions in the catalog.** The bot makes
