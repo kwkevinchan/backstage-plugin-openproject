@@ -105,8 +105,11 @@ export interface OpenProjectApi {
     backendOrigin: string;
   }>;
   disconnectUser(): Promise<void>;
-  /** Called when a request fails because the user has to connect again. */
-  onAuthorizationLost?: () => void;
+  /**
+   * Called with the code of the error when a request fails because the user
+   * has to connect again.
+   */
+  onAuthorizationLost?: (code: string) => void;
 }
 
 /** Reference of the {@link OpenProjectApi}. */
@@ -141,14 +144,11 @@ async function readError(response: Response): Promise<ResponseError> {
   return error;
 }
 
-const isAuthorizationLost = ({ cause }: ResponseError): boolean =>
-  ['not_connected', 'authorization_expired'].includes(
-    (cause as { code?: string }).code ?? '',
-  );
+const AUTHORIZATION_LOST = ['not_connected', 'authorization_expired'];
 
 /** The {@link OpenProjectApi} on the routes of the backend plugin. */
 export class OpenProjectBackendClient implements OpenProjectApi {
-  onAuthorizationLost?: () => void;
+  onAuthorizationLost?: (code: string) => void;
 
   constructor(
     private readonly options: {
@@ -276,7 +276,8 @@ export class OpenProjectBackendClient implements OpenProjectApi {
     );
     if (!response.ok) {
       const error = await readError(response);
-      if (isAuthorizationLost(error)) this.onAuthorizationLost?.();
+      const { code = '' } = error.cause as { code?: string };
+      if (AUTHORIZATION_LOST.includes(code)) this.onAuthorizationLost?.(code);
       throw error;
     }
     return response;

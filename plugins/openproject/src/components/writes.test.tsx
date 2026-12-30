@@ -204,6 +204,23 @@ describe('creating a work package', () => {
 
     expect(await screen.findByText(/Nobody is accountable/)).toBeVisible();
   });
+
+  it('does not say so when the user wrote it with their own account', async () => {
+    const api = createApi();
+    api.createWorkPackage.mockResolvedValue({
+      id: 101,
+      url: 'https://op.example.com/work_packages/101',
+    });
+    await render(api);
+    const dialog = await openDialog();
+    await userEvent.type(dialog.getByLabelText(/Subject/), 'Pay later');
+    const submit = dialog.getByRole('button', { name: 'Create' });
+    await waitFor(() => expect(submit).toBeEnabled());
+    await userEvent.click(submit);
+
+    expect(await screen.findByText(/#101/)).toBeVisible();
+    expect(screen.queryByText(/Nobody is accountable/)).not.toBeInTheDocument();
+  });
 });
 
 describe('changing a work package', () => {

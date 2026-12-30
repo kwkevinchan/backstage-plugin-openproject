@@ -76,6 +76,21 @@ describe('in an app in zh-TW', () => {
     expect(await screen.findByText('無法讀取 OpenProject')).toBeInTheDocument();
   });
 
+  it.each([
+    ['authorization_expired', /授權已過期/],
+    ['not_connected', /還沒有連接/],
+    ['no_permission', /沒有這項操作的權限/],
+    ['project_not_accessible', /payment-api/],
+  ])('has a text for %s', async (code, text) => {
+    const api = createApi();
+    const error = backendError(code);
+    Object.assign(error.cause, { params: { project: 'payment-api' } });
+    api.getVersions.mockRejectedValue(error);
+    renderInChinese(api);
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it('shows the message of an error whose code it does not know', async () => {
     const api = createApi();
     api.getVersions.mockRejectedValue(backendError('from_a_newer_backend'));

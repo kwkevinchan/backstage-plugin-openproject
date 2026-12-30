@@ -55,7 +55,7 @@ export class UserAuthState {
   private lastRequest = 0;
 
   constructor(private readonly api: OpenProjectApi) {
-    api.onAuthorizationLost = () => this.refresh();
+    api.onAuthorizationLost = code => this.lose(code);
   }
 
   readonly getSnapshot = (): UserAuthSnapshot => this.snapshot;
@@ -94,6 +94,19 @@ export class UserAuthState {
       wasConnected: true,
       revision: isNew ? revision + 1 : revision,
     });
+  }
+
+  /** A request failed, whatever the status was before. */
+  private lose(code: string): void {
+    const { status } = this.snapshot;
+    if (code !== 'authorization_expired' || status?.status !== 'connected') {
+      this.refresh();
+      return;
+    }
+    // Not from the backend: with a refresh token it still says `connected`,
+    // until the next request finds out whether that one works.
+    this.lastRequest += 1;
+    this.update({ status: { ...status, status: 'expired' } });
   }
 
   /** Lets the user allow Backstage in a popup, or on this page without one. */
