@@ -176,7 +176,13 @@ describe('with the account of the user', () => {
     const comment = await screen.findByLabelText(/New comment/);
     await userEvent.type(comment, 'my text');
 
-    act(() => api.onAuthorizationLost!('authorization_expired'));
+    // Several requests of the page fail at once.
+    const asked = api.getUserAuthStatus.mock.calls.length;
+    await act(async () => {
+      api.onAuthorizationLost!('authorization_expired');
+      api.onAuthorizationLost!('authorization_expired');
+    });
+    expect(api.getUserAuthStatus).toHaveBeenCalledTimes(asked);
     expect(screen.getAllByRole('button', { name: 'Reconnect' })).toHaveLength(
       2,
     );

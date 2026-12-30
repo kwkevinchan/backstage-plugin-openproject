@@ -99,14 +99,18 @@ export class UserAuthState {
   /** A request failed, whatever the status was before. */
   private lose(code: string): void {
     const { status } = this.snapshot;
-    if (code !== 'authorization_expired' || status?.status !== 'connected') {
-      this.refresh();
-      return;
+    if (code === 'authorization_expired') {
+      // Another request that failed at the same time was first.
+      if (status?.status === 'expired') return;
+      if (status?.status === 'connected') {
+        // Not from the backend: with a refresh token it still says
+        // `connected`, until the next request finds out whether that works.
+        this.lastRequest += 1;
+        this.update({ status: { ...status, status: 'expired' } });
+        return;
+      }
     }
-    // Not from the backend: with a refresh token it still says `connected`,
-    // until the next request finds out whether that one works.
-    this.lastRequest += 1;
-    this.update({ status: { ...status, status: 'expired' } });
+    this.refresh();
   }
 
   /** Lets the user allow Backstage in a popup, or on this page without one. */
