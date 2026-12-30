@@ -96,6 +96,9 @@ export class UserAuth {
   /** Returns the address to send the browser of the user to. */
   async start(userRef: string, returnTo?: string): Promise<string> {
     const { store, oauth } = this.options;
+    // Now and not when the new tokens are there: an identity provider may end
+    // the session that the old and the new ones share.
+    await store.exclusive(userRef, locked => this.endPrevious(locked));
     const state = randomText();
     const codeVerifier = randomText();
     await store.addState({
@@ -154,17 +157,21 @@ export class UserAuth {
         started.code_verifier,
       );
       const account = await new OpenProjectClient({
-        ...instance,
+        baseUrl: instance.baseUrl,
+        apiBaseUrl: instance.apiBaseUrl,
         accessToken: tokens.accessToken,
       }).getCurrentUser();
       const now = new Date().toISOString();
-      await store.put({
-        user_entity_ref: userRef,
-        account_name: account.name,
-        ...this.tokenFields(userRef, tokens),
-        authorized_at: now,
-        last_used_at: now,
-        ended: null,
+      await store.exclusive(userRef, async locked => {
+        // Two that started at once, or a server that did not answer then.
+        await this.endPrevious(locked);
+        await locked.put({
+          account_name: account.name,
+          ...this.tokenFields(userRef, tokens),
+          authorized_at: now,
+          last_used_at: now,
+          ended: null,
+        });
       });
     } catch (error) {
       logger.error('A user could not connect OpenProject', toError(error));
@@ -203,7 +210,17 @@ export class UserAuth {
 
     let token = this.isAccessible(row) ? this.openAccessToken(row) : undefined;
     if (!token && this.canRefresh(row)) token = await this.refresh(userRef);
-    if (!token) throw authorizationExpiredError();
+    if (!token) {
+      if (!row.ended && this.isTooOld(row)) {
+        await store.exclusive(userRef, async locked => {
+          const now = locked.row;
+          if (now && !now.ended && this.isTooOld(now)) {
+            await this.end(locked, 'expired');
+          }
+        });
+      }
+      throw authorizationExpiredError();
+    }
     if (isPast(row.last_used_at, -USED_INTERVAL)) {
       await store.markUsed(userRef, new Date().toISOString());
     }
@@ -263,6 +280,18 @@ export class UserAuth {
         throw new OpenProjectUnavailableError(UNREADABLE);
       }
     });
+  }
+
+  /**
+   * Revokes what a new authorization would replace. An access token alone runs
+   * out by itself, and as long as it is not revoked OpenProject does not ask
+   * the user again.
+   */
+  private async endPrevious(locked: LockedRow): Promise<void> {
+    const { row } = locked;
+    if (row && (row.ended || row.refresh_token)) {
+      await this.end(locked, row.ended ?? 'expired');
+    }
   }
 
   /**

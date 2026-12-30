@@ -96,7 +96,11 @@ export class OAuthClient {
     if (body.error === 'invalid_grant') {
       throw new InvalidGrantError(`${tokenUrl} answered invalid_grant`);
     }
-    if (!response.ok || typeof body.access_token !== 'string') {
+    if (
+      !response.ok ||
+      typeof body.access_token !== 'string' ||
+      !body.access_token
+    ) {
       throw new Error(
         `${tokenUrl} answered ${response.status} ${body.error ?? ''}`.trim(),
       );

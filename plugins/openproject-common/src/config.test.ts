@@ -110,6 +110,18 @@ describe('readOpenProjectConfig', () => {
       { instances: [instance], tree: { maxDepth: 1.5 } },
       'maxDepth must be a positive integer',
     ],
+    [
+      { instances: [instance], identity: 'user' },
+      "userAuth is required when openproject.identity is 'user'",
+    ],
+    [
+      { instances: [instance], identity: 'person' },
+      "identity must be 'bot' or 'user'",
+    ],
+    [
+      { instances: [{ ...instance, userAuth: {} }], identity: 'user' },
+      'authorizationUrl',
+    ],
   ])('rejects %j', (config, message) => {
     expect(() => read(config)).toThrow(message);
   });

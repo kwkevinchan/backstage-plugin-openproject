@@ -51,6 +51,10 @@ export interface AuthStateRow {
 /** What {@link UserTokenStore.exclusive} lets a caller do with the row. */
 export interface LockedRow {
   row: UserTokenRow | undefined;
+  /** Adds the row or replaces it. */
+  put(
+    fields: Omit<UserTokenRow, 'instance_name' | 'user_entity_ref'>,
+  ): Promise<void>;
   update(fields: Partial<UserTokenRow>): Promise<void>;
   delete(): Promise<void>;
 }
@@ -104,16 +108,6 @@ export class UserTokenStore {
       .update({ last_used_at: at });
   }
 
-  /** Adds or replaces the row of a user. */
-  async put(row: Omit<UserTokenRow, 'instance_name'>): Promise<void> {
-    await this.queued(row.user_entity_ref, async () => {
-      await this.db<UserTokenRow>(TOKENS)
-        .insert({ ...row, instance_name: this.instance })
-        .onConflict(['instance_name', 'user_entity_ref'])
-        .merge();
-    });
-  }
-
   /**
    * Runs `work` while nobody else changes the row of the user, neither in this
    * process nor in another one. SQLite has no lock for a row, but there is
@@ -132,6 +126,12 @@ export class UserTokenStore {
           .first();
         return work({
           row,
+          put: async fields => {
+            await trx<UserTokenRow>(TOKENS)
+              .insert({ ...fields, ...key })
+              .onConflict(['instance_name', 'user_entity_ref'])
+              .merge();
+          },
           update: async fields => {
             await trx<UserTokenRow>(TOKENS).where(key).update(fields);
           },
