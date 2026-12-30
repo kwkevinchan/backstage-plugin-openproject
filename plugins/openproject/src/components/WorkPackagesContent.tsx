@@ -15,10 +15,15 @@
  */
 
 import { useEntity } from '@backstage/plugin-catalog-react';
+import { UserAuthGate } from './UserAuthGate';
 import { WorkPackagesPanel } from './WorkPackagesPanel';
 
 /** The tab with the work packages of the entity. */
 export function WorkPackagesContent() {
   const { entity } = useEntity();
-  return <WorkPackagesPanel entity={entity} />;
+  return (
+    <UserAuthGate keepsInput>
+      <WorkPackagesPanel entity={entity} />
+    </UserAuthGate>
+  );
 }

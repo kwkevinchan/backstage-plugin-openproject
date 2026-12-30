@@ -40,6 +40,26 @@ configure. `OPENPROJECT_PORT` moves the server to another port; set
 To look around in OpenProject itself, sign in as `admin` with the password
 `admin`.
 
+To try `identity: user`, put this into `app-config.local.yaml`. The OAuth
+application is there already. Sign in to OpenProject as `dana` with the password
+`Local-development-1`.
+
+```yaml
+openproject:
+  identity: user
+  instances:
+    - name: default
+      baseUrl: http://localhost:8080
+      token: local-development-bot-token
+      userAuth:
+        authorizationUrl: http://localhost:8080/oauth/authorize
+        tokenUrl: http://localhost:8080/oauth/token
+        revocationUrl: http://localhost:8080/oauth/revoke
+        clientId: local-development-client
+        clientSecret: local-development-client-secret
+        encryptionKey: a2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2s=
+```
+
 To use another OpenProject, set `OPENPROJECT_BASE_URL` and
 `OPENPROJECT_TOKEN`.
 

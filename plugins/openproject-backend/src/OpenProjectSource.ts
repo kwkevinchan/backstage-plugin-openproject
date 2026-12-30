@@ -186,25 +186,34 @@ export class OpenProjectSource {
   }
 
   async getProjects(identifiers: string[]): Promise<ProjectDto[]> {
-    return Promise.all(
-      identifiers.map(async identifier => {
-        const notFound =
-          this.userRef === undefined
-            ? `OpenProject project '${identifier}' not found`
-            : `OpenProject project '${identifier}' not found, or you have no access to it in OpenProject`;
-        return this.cached(
-          await this.versionedProjects(`project:${identifier}`),
-          async () => {
-            const project = await this.client.getProject(identifier);
-            // Only an administrator can still read an archived one, and no
-            // list of work packages takes it.
-            if (!project.active) throw new NotFoundError(notFound);
-            return toProjectDto(this.instance.baseUrl, project);
-          },
-          notFound,
-        );
-      }),
-    );
+    return Promise.all(identifiers.map(name => this.getProject(name)));
+  }
+
+  private async getProject(identifier: string): Promise<ProjectDto> {
+    const notFound =
+      this.userRef === undefined
+        ? `OpenProject project '${identifier}' not found`
+        : `OpenProject project '${identifier}' not found, or you have no access to it in OpenProject`;
+    try {
+      return await this.cached(
+        await this.versionedProjects(`project:${identifier}`),
+        async () => {
+          const project = await this.client.getProject(identifier);
+          // Only an administrator can still read an archived one, and no
+          // list of work packages takes it.
+          if (!project.active) throw new NotFoundError(notFound);
+          return toProjectDto(this.instance.baseUrl, project);
+        },
+        notFound,
+      );
+    } catch (error) {
+      if (this.userRef !== undefined && error instanceof NotFoundError) {
+        throw withCode(error, 'project_not_accessible', {
+          project: identifier,
+        });
+      }
+      throw error;
+    }
   }
 
   /**

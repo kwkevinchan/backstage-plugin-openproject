@@ -16,16 +16,15 @@
 
 import useAsync from 'react-use/esm/useAsync';
 import type { Entity } from '@backstage/catalog-model';
-import { useApi } from '@backstage/core-plugin-api';
 import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { Alert, Flex, Link, Skeleton, Text } from '@backstage/ui';
 import type { WorkPackageDto } from '@kwkevinchan/backstage-plugin-openproject-common';
-import { openProjectApiRef } from '../api';
 import { openProjectTranslationRef } from '../translation';
 import { describeError } from './describeError';
 import styles from './drawer.module.css';
 import { formatTime } from './format';
 import { HtmlContent } from './HtmlContent';
+import { useOpenProjectApi } from './useUserAuth';
 
 /** The latest comments and changes of a work package, newest first. */
 export function ActivityList(props: {
@@ -36,7 +35,7 @@ export function ActivityList(props: {
   revision: number;
 }) {
   const { entity, item, isTree, revision } = props;
-  const api = useApi(openProjectApiRef);
+  const api = useOpenProjectApi();
   const { t } = useTranslationRef(openProjectTranslationRef);
   const { value, loading, error } = useAsync(
     () => api.getActivities(entity, item.id, { tree: isTree }),

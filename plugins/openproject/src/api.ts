@@ -33,6 +33,7 @@ import type {
   FilterOptions,
   ProjectTreeNode,
   UpdateStatusResult,
+  UserAuthStatus,
   VersionProgress,
   WorkPackageDetail,
   WorkPackagePage,
@@ -90,6 +91,25 @@ export interface OpenProjectApi {
     id: number,
     status: string,
   ): Promise<UpdateStatusResult>;
+
+  /** The next ones are only for `identity: user`. */
+  getUserAuthStatus(): Promise<UserAuthStatus>;
+  /**
+   * Starts to connect the account of the user. `returnTo` is the page to come
+   * back to; without it, the browser uses a popup.
+   */
+  startUserAuth(returnTo?: string): Promise<{
+    /** Where the user allows Backstage to act for them. */
+    url: string;
+    /** Origin of the message that the popup posts. */
+    backendOrigin: string;
+  }>;
+  disconnectUser(): Promise<void>;
+  /**
+   * Called with the code of the error when a request fails because the user
+   * has to connect again.
+   */
+  onAuthorizationLost?: (code: string) => void;
 }
 
 /** Reference of the {@link OpenProjectApi}. */
@@ -108,6 +128,12 @@ export const toQuery = (scope: ProjectScope): URLSearchParams =>
 const entityPath = ({ kind, namespace, name }: CompoundEntityRef): string =>
   ['entity', kind, namespace, name].map(encodeURIComponent).join('/');
 
+const asJson = (method: string, body: object): RequestInit => ({
+  method,
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
 /** The backend says what is wrong, and the status code says little. */
 async function readError(response: Response): Promise<ResponseError> {
   const isJson = response.headers.get('content-type')?.includes('json');
@@ -118,8 +144,12 @@ async function readError(response: Response): Promise<ResponseError> {
   return error;
 }
 
+const AUTHORIZATION_LOST = ['not_connected', 'authorization_expired'];
+
 /** The {@link OpenProjectApi} on the routes of the backend plugin. */
 export class OpenProjectBackendClient implements OpenProjectApi {
+  onAuthorizationLost?: (code: string) => void;
+
   constructor(
     private readonly options: {
       discoveryApi: DiscoveryApi;
@@ -202,24 +232,54 @@ export class OpenProjectBackendClient implements OpenProjectApi {
     });
   }
 
+  async getUserAuthStatus(): Promise<UserAuthStatus> {
+    return (await this.send('auth/status')).json();
+  }
+
+  async startUserAuth(
+    returnTo?: string,
+  ): Promise<{ url: string; backendOrigin: string }> {
+    const baseUrl = await this.options.discoveryApi.getBaseUrl('openproject');
+    const response = await this.send('auth/start', {
+      ...asJson('POST', { returnTo }),
+      // For the cookie that the way back from OpenProject needs.
+      credentials: 'include',
+    });
+    return {
+      ...(await response.json()),
+      backendOrigin: new URL(baseUrl, window.location.href).origin,
+    };
+  }
+
+  async disconnectUser(): Promise<void> {
+    await this.send('auth', { method: 'DELETE' });
+  }
+
   private async request<T>(
     entity: Entity,
     path: string,
     method: 'GET' | 'POST' | 'PATCH' = 'GET',
     body?: object,
   ): Promise<T> {
+    const response = await this.send(
+      `${entityPath(getCompoundEntityRef(entity))}/${path}`,
+      body ? asJson(method, body) : { method },
+    );
+    return response.json();
+  }
+
+  private async send(path: string, init?: RequestInit): Promise<Response> {
     const baseUrl = await this.options.discoveryApi.getBaseUrl('openproject');
     const response = await this.options.fetchApi.fetch(
-      `${baseUrl}/${entityPath(getCompoundEntityRef(entity))}/${path}`,
-      {
-        method,
-        ...(body && {
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-        }),
-      },
+      `${baseUrl}/${path}`,
+      init,
     );
-    if (!response.ok) throw await readError(response);
-    return response.json();
+    if (!response.ok) {
+      const error = await readError(response);
+      const { code = '' } = error.cause as { code?: string };
+      if (AUTHORIZATION_LOST.includes(code)) this.onAuthorizationLost?.(code);
+      throw error;
+    }
+    return response;
   }
 }

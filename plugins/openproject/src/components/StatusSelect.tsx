@@ -16,13 +16,12 @@
 
 import useAsyncFn from 'react-use/esm/useAsyncFn';
 import type { Entity } from '@backstage/catalog-model';
-import { useApi } from '@backstage/core-plugin-api';
 import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { Flex, Select, Text } from '@backstage/ui';
 import type { WorkPackageDetail } from '@kwkevinchan/backstage-plugin-openproject-common';
-import { openProjectApiRef } from '../api';
 import { openProjectTranslationRef } from '../translation';
 import { describeWriteError, isUnconfirmed } from './writeError';
+import { useOpenProjectApi } from './useUserAuth';
 
 /** The status of a work package, with those the workflow allows next. */
 export function StatusSelect(props: {
@@ -32,7 +31,7 @@ export function StatusSelect(props: {
   onChange: () => void;
 }) {
   const { entity, item, onChange } = props;
-  const api = useApi(openProjectApiRef);
+  const api = useOpenProjectApi();
   const { t } = useTranslationRef(openProjectTranslationRef);
   const [{ loading, error }, update] = useAsyncFn(
     async (status: string) => {

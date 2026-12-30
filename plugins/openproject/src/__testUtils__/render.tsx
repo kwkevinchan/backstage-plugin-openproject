@@ -32,6 +32,7 @@ import type {
   FilterOptions,
   ProjectTreeNode,
   UpdateStatusResult,
+  UserAuthStatus,
   VersionProgress,
   WorkPackageDetail,
   WorkPackageDto,
@@ -168,6 +169,14 @@ export const createApi = () => ({
       status: string,
     ): Promise<UpdateStatusResult> => ({ id, status }),
   ),
+  getUserAuthStatus: jest.fn(
+    async (): Promise<UserAuthStatus> => ({ status: 'not_connected' }),
+  ),
+  startUserAuth: jest.fn(async (_returnTo?: string) => ({
+    url: 'https://op.example.com/oauth/authorize',
+    backendOrigin: 'http://localhost:7007',
+  })),
+  disconnectUser: jest.fn(async () => {}),
 });
 
 function Address() {

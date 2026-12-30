@@ -17,14 +17,13 @@
 import { useMemo, useState } from 'react';
 import useAsync from 'react-use/esm/useAsync';
 import type { Entity } from '@backstage/catalog-model';
-import { useApi } from '@backstage/core-plugin-api';
 import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { Alert, Flex, Link, Text } from '@backstage/ui';
 import type {
   CreateWorkPackageResult,
   ProjectTreeNode,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
-import { openProjectApiRef, type ProjectScope } from '../api';
+import type { ProjectScope } from '../api';
 import { openProjectTranslationRef } from '../translation';
 import { CreateWorkPackage } from './CreateWorkPackage';
 import { describeError } from './describeError';
@@ -35,6 +34,8 @@ import { useEntityOpenProject } from './useEntityOpenProject';
 import { useWriteEnabled } from './useWriteEnabled';
 import { WorkPackageDrawer } from './WorkPackageDrawer';
 import { WorkPackagesTable } from './WorkPackagesTable';
+import { ConnectedAccount } from './UserAuthGate';
+import { useIsUserIdentity, useOpenProjectApi } from './useUserAuth';
 
 /**
  * A list of work packages with filters, a drawer for one of them and a
@@ -49,11 +50,12 @@ export function WorkPackagesPanel(props: {
 }) {
   const { entity, node, onChange } = props;
   const { link } = useEntityOpenProject();
-  const api = useApi(openProjectApiRef);
+  const api = useOpenProjectApi();
   const { t } = useTranslationRef(openProjectTranslationRef);
   const [state, update] = useListState();
   const opened = useOpenWorkPackage();
   const canWrite = useWriteEnabled();
+  const isUserIdentity = useIsUserIdentity();
   // Goes up when something was changed here, to read the list again.
   const [revision, setRevision] = useState(0);
   const [created, setCreated] = useState<CreateWorkPackageResult>();
@@ -91,6 +93,7 @@ export function WorkPackagesPanel(props: {
           Work packages
         </Text>
         <Flex align="center" gap="3">
+          {isUserIdentity && !node && <ConnectedAccount />}
           {list.value && (
             <Link href={list.value.projectUrl} target="_blank">
               Open in OpenProject
@@ -122,9 +125,9 @@ export function WorkPackagesPanel(props: {
             </Link>
           }
           description={
-            created.responsibleSet
-              ? undefined
-              : t('workPackagesPanel.nobodyAccountable')
+            created.responsibleSet === false
+              ? t('workPackagesPanel.nobodyAccountable')
+              : undefined
           }
         />
       )}

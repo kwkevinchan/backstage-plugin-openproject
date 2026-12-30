@@ -352,8 +352,15 @@ export default _default;
 export const openProjectTranslationRef: TranslationRef<
   'plugin.openproject',
   {
+    readonly 'userAuth.failed': 'OpenProject could not be connected. The log of the backend has the reason.';
+    readonly 'userAuth.expired': 'The OpenProject authorization has expired.';
+    readonly 'userAuth.denied': 'OpenProject did not authorize Backstage.';
+    readonly 'userAuth.notConnected': 'Connect OpenProject to see this with your own account.';
+    readonly 'userAuth.otherBrowser': 'Another user or another browser started this authorization. Try again.';
+    readonly 'userAuth.stateInvalid': 'This authorization is no longer valid. Try again.';
     readonly 'activityList.readError': 'The activity could not be read';
     readonly 'commentForm.description': 'Markdown. OpenProject shows the account of Backstage as the author, and your name above the comment.';
+    readonly 'commentForm.descriptionAsUser': 'Markdown. OpenProject shows you as the author.';
     readonly 'createWorkPackage.maybeCreated': 'The work package may have been created';
     readonly 'createWorkPackage.notCreated': 'The work package was not created';
     readonly 'createWorkPackage.projectsReadError': 'The projects could not be read';
@@ -380,11 +387,15 @@ export const openProjectTranslationRef: TranslationRef<
     readonly 'workPackagesPanel.nobodyAccountable': 'Nobody is accountable for it, because OpenProject does not know you in this project.';
     readonly 'workPackagesTable.empty': 'No work packages match the filters.';
     readonly 'writeError.noAnswer': 'There was no answer, so the change may have been made. Check the work packages before you send it again.';
+    readonly 'backendError.notConnected': 'OpenProject is not connected. Choose Connect, then try again.';
     readonly 'backendError.accountRefused': 'OpenProject refused the account of Backstage';
+    readonly 'backendError.authorizationExpired': 'The OpenProject authorization has expired. Choose Reconnect, then try again.';
     readonly 'backendError.changeRefused': 'OpenProject refused the change';
     readonly 'backendError.dueDateInQuery': 'The saved query filters by due date itself, so it cannot be limited to overdue work packages';
     readonly 'backendError.filterInQuery': "The saved query filters {{field}} with '{{operator}}', which cannot be combined with another {{field}} filter";
+    readonly 'backendError.noPermission': 'You do not have the permission for this in OpenProject';
     readonly 'backendError.notFound': 'Not found in OpenProject';
+    readonly 'backendError.projectNotAccessible': "OpenProject project '{{project}}' not found, or you have no access to it in OpenProject";
     readonly 'backendError.signInRequired': 'Sign in to change work packages';
     readonly 'backendError.statusNotAllowed': "Work package #{{id}} cannot get the status '{{status}}'. Possible now: {{allowed}}";
     readonly 'backendError.statusNotAllowedNone': "Work package #{{id}} cannot get the status '{{status}}'. Possible now: none";

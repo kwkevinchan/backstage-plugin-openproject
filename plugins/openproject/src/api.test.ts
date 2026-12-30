@@ -58,3 +58,47 @@ describe('an error of the backend', () => {
     );
   });
 });
+
+describe('the authorization of the user', () => {
+  it('starts with a cookie, and knows where the answer comes from', async () => {
+    const fetchMock = jest.fn(async (_url: string, _init?: RequestInit) =>
+      Response.json({ url: 'https://op.example.com/oauth/authorize' }),
+    );
+    const api = new OpenProjectBackendClient({
+      discoveryApi: {
+        getBaseUrl: async () => 'http://backend/api/openproject',
+      },
+      fetchApi: { fetch: fetchMock as unknown as typeof fetch },
+    });
+
+    expect(await api.startUserAuth()).toEqual({
+      url: 'https://op.example.com/oauth/authorize',
+      backendOrigin: 'http://backend',
+    });
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({
+      method: 'POST',
+      credentials: 'include',
+    });
+  });
+
+  it.each([
+    ['authorization_expired', ['authorization_expired']],
+    ['not_connected', ['not_connected']],
+    ['no_permission', []],
+  ])('tells after %s that it is lost: %j', async (code, told) => {
+    const api = setup(
+      Response.json(
+        {
+          error: { name: 'NotAllowedError', message: 'x', code },
+          response: { statusCode: 403 },
+        },
+        { status: 403 },
+      ),
+    );
+    const lost: string[] = [];
+    api.onAuthorizationLost = reason => lost.push(reason);
+
+    await expect(api.getWorkPackage(entity, 1)).rejects.toThrow();
+    expect(lost).toEqual(told);
+  });
+});

@@ -17,18 +17,18 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import useAsync from 'react-use/esm/useAsync';
-import { useApi } from '@backstage/core-plugin-api';
 import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { Alert, Skeleton, Text } from '@backstage/ui';
 import type { ProjectTreeNode } from '@kwkevinchan/backstage-plugin-openproject-common';
-import { openProjectApiRef } from '../api';
 import { openProjectTranslationRef } from '../translation';
 import { describeError } from './describeError';
 import { ProjectTree } from './ProjectTree';
 import { useLastValue } from './useLastValue';
 import { WorkPackagesPanel } from './WorkPackagesPanel';
 import styles from './tree.module.css';
+import { useOpenProjectApi } from './useUserAuth';
+import { UserAuthGate } from './UserAuthGate';
 
 function findNode(
   node: ProjectTreeNode,
@@ -42,13 +42,9 @@ function findNode(
   return undefined;
 }
 
-/**
- * The tab with the projects of the entity and of everything it leads to.
- * The chosen node is in the address, like the filters of its list.
- */
-export function ProjectTreeContent() {
+function ProjectTreeTab() {
   const { entity } = useEntity();
-  const api = useApi(openProjectApiRef);
+  const api = useOpenProjectApi();
   const { t } = useTranslationRef(openProjectTranslationRef);
   const [search, setSearch] = useSearchParams();
   // Goes up when something was changed here, to read the numbers again.
@@ -107,5 +103,17 @@ export function ProjectTreeContent() {
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * The tab with the projects of the entity and of everything it leads to.
+ * The chosen node is in the address, like the filters of its list.
+ */
+export function ProjectTreeContent() {
+  return (
+    <UserAuthGate keepsInput>
+      <ProjectTreeTab />
+    </UserAuthGate>
   );
 }

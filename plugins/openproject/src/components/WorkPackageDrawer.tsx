@@ -17,7 +17,6 @@
 import { Fragment, isValidElement, type ReactNode, useState } from 'react';
 import useAsync from 'react-use/esm/useAsync';
 import type { Entity } from '@backstage/catalog-model';
-import { useApi } from '@backstage/core-plugin-api';
 import type { ResponseError } from '@backstage/errors';
 import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { Alert, ButtonIcon, Flex, Link, Skeleton, Text } from '@backstage/ui';
@@ -26,7 +25,6 @@ import type {
   WorkPackageDetail,
 } from '@kwkevinchan/backstage-plugin-openproject-common';
 import { RiCloseLine } from '@remixicon/react';
-import { openProjectApiRef } from '../api';
 import { openProjectTranslationRef } from '../translation';
 import { ActivityList } from './ActivityList';
 import { CommentForm } from './CommentForm';
@@ -38,6 +36,7 @@ import { StatusLabel } from './StatusLabel';
 import { StatusSelect } from './StatusSelect';
 import { useLastValue } from './useLastValue';
 import { useWriteEnabled } from './useWriteEnabled';
+import { useOpenProjectApi } from './useUserAuth';
 
 /** How OpenProject calls the types of relations on its pages. */
 const RELATION_LABELS: Record<string, string> = {
@@ -204,7 +203,7 @@ export function WorkPackageDrawer(props: {
     setRevision(value => value + 1);
     onChange();
   };
-  const api = useApi(openProjectApiRef);
+  const api = useOpenProjectApi();
   const { t } = useTranslationRef(openProjectTranslationRef);
   const canWrite = useWriteEnabled();
   const detail = useAsync(

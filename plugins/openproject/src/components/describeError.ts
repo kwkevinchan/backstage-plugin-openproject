@@ -26,11 +26,16 @@ const BY_CODE: Record<
   (t: Translate, params: Record<string, string>) => string
 > = {
   account_refused: t => t('backendError.accountRefused'),
+  authorization_expired: t => t('backendError.authorizationExpired'),
   change_refused: t => t('backendError.changeRefused'),
   due_date_in_query: t => t('backendError.dueDateInQuery'),
   filter_in_query: (t, { field, operator }) =>
     t('backendError.filterInQuery', { field, operator }),
+  no_permission: t => t('backendError.noPermission'),
+  not_connected: t => t('backendError.notConnected'),
   not_found: t => t('backendError.notFound'),
+  project_not_accessible: (t, { project }) =>
+    t('backendError.projectNotAccessible', { project }),
   sign_in_required: t => t('backendError.signInRequired'),
   status_not_allowed: (t, { id, status, allowed }) =>
     allowed
