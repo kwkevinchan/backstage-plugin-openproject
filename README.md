@@ -86,6 +86,8 @@ How much a leak gives away depends on `userAuth.storeRefreshToken`:
 - `true` with OpenProject as the server: everybody who connected and has not
   reached the limits yet. A refresh token of OpenProject itself never expires.
   The limits of the plugin do not stop somebody who already has the token.
+- `true` with Keycloak and without `offline_access`: everybody whose sign-in at
+  Keycloak has not ended, by default at most 10 hours.
 
 A token can do whatever the user can do through the API. OpenProject has no
 scope that only reads or that is for one project. This includes administrators:
@@ -102,6 +104,10 @@ of an administrator. Better let them connect an ordinary account.
 3. Create the OAuth application again, and set its new `clientId` and
    `clientSecret`. Everybody has to connect again, and OpenProject asks them for
    their consent again.
+
+With tokens from Keycloak, do
+[these steps](docs/enterprise-with-keycloak.md#when-tokens-may-have-leaked)
+instead.
 
 ## Configuration
 
@@ -206,6 +212,13 @@ starts and ends the connection.
 **`apiBaseUrl`** is for a backend that reaches OpenProject at another address
 than the browser. Its host name has to be in
 `OPENPROJECT_ADDITIONAL__HOST__NAMES` of OpenProject.
+
+**Single sign-on** is optional:
+
+- [Sign in to the Community edition through OIDC](docs/community-sign-in-with-oidc.md),
+  with a proxy in front of OpenProject. It uses a feature that OpenProject calls
+  an Enterprise add-on.
+- [Enterprise edition with tokens from Keycloak](docs/enterprise-with-keycloak.md)
 
 ### Projects in the catalog
 
