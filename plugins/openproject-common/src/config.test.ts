@@ -28,6 +28,7 @@ describe('readOpenProjectConfig', () => {
   it('fills in the defaults', () => {
     expect(read({ instances: [instance] })).toEqual({
       annotationPrefix: 'openproject.org',
+      identity: 'bot',
       instance: {
         name: 'default',
         baseUrl: 'https://openproject.example.com',
@@ -71,6 +72,7 @@ describe('readOpenProjectConfig', () => {
       }),
     ).toEqual({
       annotationPrefix: 'op.example.com',
+      identity: 'bot',
       instance: {
         name: 'company',
         baseUrl: 'https://openproject.example.com',

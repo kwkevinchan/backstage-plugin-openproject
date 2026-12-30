@@ -295,3 +295,15 @@ export interface FilterOptions {
     sharedBy?: string;
   }[];
 }
+
+/**
+ * Whether Backstage may act for the user in OpenProject.
+ *
+ * @public
+ */
+export interface UserAuthStatus {
+  /** `expired`: the user has allowed it, and has to do so again. */
+  status: 'connected' | 'expired' | 'not_connected';
+  /** The name of the user in OpenProject. Missing when not connected. */
+  accountName?: string;
+}

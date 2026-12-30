@@ -19,17 +19,43 @@ import { durationToMilliseconds } from '@backstage/types';
 import { DEFAULT_ANNOTATION_PREFIX } from './annotations';
 
 /**
+ * How a user lets Backstage act for them in OpenProject: the OAuth client to
+ * sign in with, and how long its tokens are kept.
+ *
+ * @public
+ */
+export interface OpenProjectUserAuthConfig {
+  authorizationUrl: string;
+  tokenUrl: string;
+  revocationUrl: string;
+  clientId: string;
+  clientSecret: string;
+  scopes: string[];
+  /** 32 bytes in base64. */
+  encryptionKey: string;
+  storeRefreshToken: boolean;
+  /** Without a call for this many days, a refresh token is given up. */
+  refreshIdleDays: number;
+  /** So many days after the user allowed it, a refresh token is given up. */
+  refreshMaxDays: number;
+}
+
+/**
  * One OpenProject server.
  *
  * @public
  */
 export interface OpenProjectInstanceConfig {
   name: string;
-  /** Without a trailing slash. */
+  /** The address for the browser, without a trailing slash. */
   baseUrl: string;
+  /** The address for the backend, when it is another one. */
+  apiBaseUrl?: string;
   /** API token of the bot account. */
   token: string;
   webhookSecret?: string;
+  /** Always there when `identity` is `user`. */
+  userAuth?: OpenProjectUserAuthConfig;
   cacheTtlMs: number;
   /** Highest number of work packages in one response. */
   pageSize: number;
@@ -42,6 +68,8 @@ export interface OpenProjectInstanceConfig {
  */
 export interface OpenProjectConfig {
   annotationPrefix: string;
+  /** The account that OpenProject sees for what a user does in Backstage. */
+  identity: 'bot' | 'user';
   instance: OpenProjectInstanceConfig;
   write: {
     enabled: boolean;
@@ -77,20 +105,52 @@ function readPositiveInteger(
   return value;
 }
 
-function readInstance(config: Config): OpenProjectInstanceConfig {
-  const baseUrl = config.getString('baseUrl').replace(/\/+$/, '');
-  if (
-    !/^https?:$/.test(URL.canParse(baseUrl) ? new URL(baseUrl).protocol : '')
-  ) {
+function readUrl(config: Config, key: string): string {
+  const value = config.getString(key).replace(/\/+$/, '');
+  if (!/^https?:$/.test(URL.canParse(value) ? new URL(value).protocol : '')) {
     throw new Error(
-      `Configuration openproject.instances: baseUrl must be an http(s) URL, got '${baseUrl}'`,
+      `Configuration openproject.instances: ${key} must be an http(s) URL, got '${value}'`,
+    );
+  }
+  return value;
+}
+
+function readUserAuth(config: Config): OpenProjectUserAuthConfig {
+  return {
+    authorizationUrl: readUrl(config, 'authorizationUrl'),
+    tokenUrl: readUrl(config, 'tokenUrl'),
+    revocationUrl: readUrl(config, 'revocationUrl'),
+    clientId: config.getString('clientId'),
+    clientSecret: config.getString('clientSecret'),
+    scopes: config.getOptionalStringArray('scopes') ?? ['api_v3'],
+    encryptionKey: config.getString('encryptionKey'),
+    storeRefreshToken: config.getOptionalBoolean('storeRefreshToken') ?? false,
+    refreshIdleDays: readPositiveInteger(config, 'refreshIdleDays', 7),
+    refreshMaxDays: readPositiveInteger(config, 'refreshMaxDays', 30),
+  };
+}
+
+function readInstance(
+  config: Config,
+  identity: OpenProjectConfig['identity'],
+): OpenProjectInstanceConfig {
+  if (identity === 'user' && !config.has('userAuth')) {
+    throw new Error(
+      `Configuration openproject.instances: userAuth is required when openproject.identity is 'user'`,
     );
   }
   return {
     name: config.getOptionalString('name') ?? 'default',
-    baseUrl,
+    baseUrl: readUrl(config, 'baseUrl'),
+    apiBaseUrl: config.has('apiBaseUrl')
+      ? readUrl(config, 'apiBaseUrl')
+      : undefined,
     token: config.getString('token'),
     webhookSecret: config.getOptionalString('webhookSecret'),
+    userAuth:
+      identity === 'user'
+        ? readUserAuth(config.getConfig('userAuth'))
+        : undefined,
     cacheTtlMs: config.has('cacheTtl')
       ? durationToMilliseconds(
           readDurationFromConfig(config, { key: 'cacheTtl' }),
@@ -98,6 +158,16 @@ function readInstance(config: Config): OpenProjectInstanceConfig {
       : 60_000,
     pageSize: readPositiveInteger(config, 'pageSize', 50),
   };
+}
+
+function readIdentity(config: Config): OpenProjectConfig['identity'] {
+  const identity = config.getOptionalString('identity') ?? 'bot';
+  if (identity !== 'bot' && identity !== 'user') {
+    throw new Error(
+      `Configuration openproject.identity must be 'bot' or 'user', got '${identity}'`,
+    );
+  }
+  return identity;
 }
 
 /**
@@ -117,6 +187,7 @@ export function readOpenProjectConfig(rootConfig: Config): OpenProjectConfig {
     );
   }
 
+  const identity = readIdentity(config);
   const write = config.getOptionalConfig('write');
   const tree = config.getOptionalConfig('tree');
   const search = config.getOptionalConfig('search');
@@ -124,7 +195,8 @@ export function readOpenProjectConfig(rootConfig: Config): OpenProjectConfig {
   return {
     annotationPrefix:
       config.getOptionalString('annotationPrefix') ?? DEFAULT_ANNOTATION_PREFIX,
-    instance: readInstance(instances[0]),
+    identity,
+    instance: readInstance(instances[0], identity),
     write: {
       enabled: write?.getOptionalBoolean('enabled') ?? false,
       allowedPlugins: write?.getOptionalStringArray('allowedPlugins') ?? [],

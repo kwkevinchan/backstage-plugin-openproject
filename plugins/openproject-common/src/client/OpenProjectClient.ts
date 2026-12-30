@@ -122,8 +122,12 @@ export interface OpenProjectWriteOptions {
  */
 export interface OpenProjectClientOptions {
   baseUrl: string;
+  /** Where to send the requests, when it is not the `baseUrl`. */
+  apiBaseUrl?: string;
   /** API token of an OpenProject account. */
-  token: string;
+  token?: string;
+  /** OAuth access token of a user, instead of `token`. */
+  accessToken?: string;
   /** Defaults to the global `fetch`. */
   fetch?: typeof fetch;
   /** Defaults to 30 seconds. */
@@ -171,14 +175,23 @@ const encodeWorkPackage = (input: OpenProjectWorkPackageInput) => {
  */
 export class OpenProjectClient {
   private readonly baseUrl: string;
-  private readonly authorization: string;
+  private readonly headers: Record<string, string>;
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
 
   constructor(options: OpenProjectClientOptions) {
-    this.baseUrl = options.baseUrl.replace(/\/+$/, '');
-    // OpenProject takes an API token as the password of the user `apikey`.
-    this.authorization = `Basic ${btoa(`apikey:${options.token}`)}`;
+    const { apiBaseUrl = options.baseUrl, accessToken } = options;
+    this.baseUrl = apiBaseUrl.replace(/\/+$/, '');
+    this.headers = {
+      // OpenProject takes an API token as the password of the user `apikey`.
+      authorization: accessToken
+        ? `Bearer ${accessToken}`
+        : `Basic ${btoa(`apikey:${options.token}`)}`,
+      // Without it, an OpenProject that is set to HTTPS answers a request
+      // over plain HTTP with a redirect to its public address.
+      ...(options.baseUrl.startsWith('https:') &&
+        apiBaseUrl.startsWith('http:') && { 'x-forwarded-proto': 'https' }),
+    };
     this.fetchImpl = options.fetch ?? fetch;
     this.timeoutMs = options.timeoutMs ?? 30_000;
   }
@@ -235,6 +248,11 @@ export class OpenProjectClient {
       }),
     );
     return page._embedded.elements;
+  }
+
+  /** Reads the account that the token belongs to. */
+  async getCurrentUser(): Promise<HalPrincipal> {
+    return this.get('/users/me');
   }
 
   /** Reads a user. One that the token cannot see gives a 404. */
@@ -412,7 +430,7 @@ export class OpenProjectClient {
         method,
         headers: {
           accept: 'application/hal+json',
-          authorization: this.authorization,
+          ...this.headers,
           ...(body && { 'content-type': 'application/json' }),
         },
         body: body && JSON.stringify(body),

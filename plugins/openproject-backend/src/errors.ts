@@ -38,7 +38,7 @@ const CHANGE_REFUSED: CodedMessage = {
   code: 'change_refused',
   message: 'OpenProject refused the change',
 };
-const UNREADABLE: CodedMessage = {
+export const UNREADABLE: CodedMessage = {
   code: 'unreadable',
   message: 'OpenProject could not be read',
 };

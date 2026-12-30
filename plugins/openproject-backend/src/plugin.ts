@@ -34,6 +34,7 @@ import { withRefusalLog } from './refusalLog';
 import { createRouter } from './router';
 import { EntityScopeReader } from './scope';
 import { createWebhookRouter } from './webhook';
+import { createUserAuth } from './userAuth';
 import { WorkPackageDetailReader } from './WorkPackageDetailReader';
 import { WorkPackageReader } from './WorkPackageReader';
 import { WorkPackageWriter } from './WorkPackageWriter';
@@ -54,10 +55,13 @@ export const openProjectPlugin = createBackendPlugin({
         cache: coreServices.cache,
         catalog: catalogServiceRef,
         config: coreServices.rootConfig,
+        database: coreServices.database,
+        discovery: coreServices.discovery,
         events: eventsServiceRef,
         httpAuth: coreServices.httpAuth,
         httpRouter: coreServices.httpRouter,
         logger: coreServices.logger,
+        scheduler: coreServices.scheduler,
       },
       async init({
         actionsRegistry,
@@ -65,10 +69,13 @@ export const openProjectPlugin = createBackendPlugin({
         cache,
         catalog,
         config,
+        database,
+        discovery,
         events,
         httpAuth,
         httpRouter,
         logger,
+        scheduler,
       }) {
         // Reading the section here stops the start when it is invalid.
         const openProject = readOpenProjectConfig(config);
@@ -125,6 +132,24 @@ export const openProjectPlugin = createBackendPlugin({
           );
           httpRouter.addAuthPolicy({
             path: '/webhook',
+            allow: 'unauthenticated',
+          });
+        }
+        if (instance.userAuth) {
+          const { router } = await createUserAuth({
+            instance,
+            userAuth: instance.userAuth,
+            appBaseUrl: config.getString('app.baseUrl'),
+            database,
+            discovery,
+            httpAuth,
+            logger,
+            scheduler,
+          });
+          httpRouter.use(router);
+          // The way back from OpenProject; it checks the user by the cookie.
+          httpRouter.addAuthPolicy({
+            path: '/auth/callback',
             allow: 'unauthenticated',
           });
         }
