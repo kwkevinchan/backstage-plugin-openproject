@@ -95,7 +95,8 @@ export class Accounts {
     const { userEntityRef: userRef } = credentials.principal;
     const accessToken = await userAuth.getAccessToken(userRef);
     const client = new OpenProjectClient({
-      ...bot.instance,
+      baseUrl: bot.instance.baseUrl,
+      apiBaseUrl: bot.instance.apiBaseUrl,
       accessToken,
       fetch: async (url, init) => {
         const response = await fetch(url, init);
