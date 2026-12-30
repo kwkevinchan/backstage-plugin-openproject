@@ -21,7 +21,8 @@ import { json } from 'node:stream/consumers';
 export interface FakeRequest {
   method: string;
   url: URL;
-  /** Only of a request that writes. */
+  authorization?: string;
+  /** Only of a request that writes, and only JSON. */
   body?: any;
 }
 
@@ -58,7 +59,10 @@ export class FakeOpenProject {
       const request: FakeRequest = {
         method: req.method!,
         url: new URL(req.url!, 'http://fake'),
-        ...(req.method !== 'GET' && { body: await json(req) }),
+        authorization: req.headers.authorization,
+        ...(req.headers['content-type'] === 'application/json' && {
+          body: await json(req),
+        }),
       };
       this.requests.push(request);
       const missing = this.noAnswer?.(request);
