@@ -180,13 +180,17 @@ export class OpenProjectClient {
   private readonly timeoutMs: number;
 
   constructor(options: OpenProjectClientOptions) {
-    const { apiBaseUrl = options.baseUrl, accessToken } = options;
+    const { apiBaseUrl = options.baseUrl, accessToken, token } = options;
+    // Never the bot in place of a user whose token is missing.
+    if (accessToken === undefined ? !token : !accessToken) {
+      throw new Error('OpenProjectClient needs a token or an accessToken');
+    }
     this.baseUrl = apiBaseUrl.replace(/\/+$/, '');
     this.headers = {
       // OpenProject takes an API token as the password of the user `apikey`.
       authorization: accessToken
         ? `Bearer ${accessToken}`
-        : `Basic ${btoa(`apikey:${options.token}`)}`,
+        : `Basic ${btoa(`apikey:${token}`)}`,
       // Without it, an OpenProject that is set to HTTPS answers a request
       // over plain HTTP with a redirect to its public address.
       ...(options.baseUrl.startsWith('https:') &&
