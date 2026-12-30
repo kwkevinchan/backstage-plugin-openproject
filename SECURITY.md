@@ -18,6 +18,20 @@ is published with credit to the reporter, unless you prefer otherwise.
 Only the latest released version of each package gets security fixes. The
 project supports one Backstage release line at a time.
 
+## Trust boundary
+
+The backend calls OpenProject with the API token of one bot account for every
+user. The permissions that a person has in OpenProject are not applied.
+
+- Reading and changing projects follows the `openproject.org/project`
+  annotation of catalog entities. Whoever can register or edit an entity is
+  trusted with every project that the bot is a member of.
+- `filter.exclude` of the catalog module affects the import only. It does not
+  restrict what the backend reads or changes.
+
+Limit who can register and edit catalog entities, and add the bot only to
+projects that may be accessed through Backstage.
+
 ## Scope
 
 In scope: the published packages in `plugins/`. The development app and

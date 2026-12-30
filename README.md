@@ -32,9 +32,24 @@ Backstage plugins that bring [OpenProject](https://www.openproject.org/) work pa
 - Offers actions to read and change work packages to other Backstage plugins and AI agents.
 - Lets a Scaffolder template create a project and its first work packages.
 
-The plugins use one OpenProject API token on the backend. What a user can see in Backstage follows their read access to the catalog entity.
+The plugins use one OpenProject API token on the backend. What a user can see in Backstage follows their read access to the catalog entity. Read [Who can access which project](#who-can-access-which-project) before you set this up.
 
 Targets OpenProject 17 (Community edition) and Backstage 1.56.
+
+## Who can access which project
+
+The backend uses the token of one bot account for every user. The permissions
+that a person has in OpenProject are not applied. Which projects can be read,
+and changed when `openproject.write.enabled` is on, follows from the
+`openproject.org/project` annotation of the catalog entities. So whoever can
+register or edit an entity is trusted with every project that the bot is a
+member of.
+
+- Add the bot only to projects that may be accessed through Backstage.
+- Limit who can register and edit catalog entities.
+- Do not rely on `filter.exclude` of the catalog module for access control. It
+  only leaves projects out of the import, and does not restrict what the
+  backend reads or changes.
 
 ## Configuration
 
@@ -96,7 +111,8 @@ catalog:
 
 - **Everybody who can read the catalog sees the imported projects**, with
   their name and description, also those that are not public in OpenProject.
-  Name the ones to hide in `exclude`.
+  Name the ones to hide in `exclude`. This affects the import only, see
+  [Who can access which project](#who-can-access-which-project).
 - **Owner**: the entry in `owners`, or the entity of the closest project above
   that is in `structure`, or `defaultOwner`. A project in `structure` is not
   imported itself. When its entity is not a Group or a User, the owner of that
