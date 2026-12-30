@@ -53,6 +53,7 @@ connection, for example `uid`.
 ## 3. oauth2-proxy
 
 ```ini
+--http-address=0.0.0.0:4180
 --provider=keycloak-oidc
 --oidc-issuer-url=https://keycloak.example.com/realms/<realm>
 --client-id=openproject-proxy
