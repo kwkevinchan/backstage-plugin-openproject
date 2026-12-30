@@ -1,5 +1,24 @@
 # @kwkevinchan/backstage-plugin-openproject
 
+## 0.2.0
+
+### Minor Changes
+
+- 1196338: The pages are available in Traditional Chinese. An app that offers the language
+  `zh-TW` shows the descriptions, empty states, messages and errors of the plugin
+  in it, with nothing to register. Buttons, column headers and field names stay in
+  English. An app without the language looks the same as before.
+
+  `openProjectTranslationRef` from `/alpha` lets an app change the texts or add
+  another language. The errors of the backend have the new optional fields `code`
+  and `params`, which the page finds the translation by; their `message` is
+  unchanged.
+
+### Patch Changes
+
+- Updated dependencies [fbd8f89]
+  - @kwkevinchan/backstage-plugin-openproject-common@0.1.1
+
 ## 0.1.0
 
 ### Minor Changes
