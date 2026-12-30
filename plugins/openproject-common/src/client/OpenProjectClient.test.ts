@@ -45,6 +45,15 @@ describe('OpenProjectClient', () => {
     });
   });
 
+  it('does not use the token in place of a missing access token', () => {
+    const baseUrl = 'https://openproject.example.com';
+    for (const options of [{ token: 'bot-token', accessToken: '' }, {}]) {
+      expect(() => new OpenProjectClient({ baseUrl, ...options })).toThrow(
+        'needs a token or an accessToken',
+      );
+    }
+  });
+
   it('reads the resources of a project from the workspaces path', async () => {
     const { client, url } = setup(Response.json(page));
 
