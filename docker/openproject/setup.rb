@@ -6,6 +6,10 @@
 BOT_TOKEN = "local-development-bot-token".freeze
 ADMIN_TOKEN = "local-development-admin-token".freeze
 WEBHOOK_SECRET = "local-development-webhook-secret".freeze
+OAUTH_CLIENT_ID = "local-development-client".freeze
+OAUTH_CLIENT_SECRET = "local-development-client-secret".freeze
+# For the people that sign in to connect their account to Backstage.
+USER_PASSWORD = "Local-development-1".freeze
 
 # The example projects of OpenProject itself.
 Project.where(identifier: %w[demo-project your-scrum-project]).find_each(&:destroy!)
@@ -21,14 +25,14 @@ def token!(user, value)
   Token::API.create!(user:, value: hashed, data: { token_name: "local development" })
 end
 
-def user!(login, firstname, lastname)
+def user!(login, firstname, lastname, password: "Aa1!#{SecureRandom.hex(16)}")
   User.find_by(login:) || User.new(
     login:, firstname:, lastname:,
     mail: "#{login}@example.com",
     language: "en",
     status: User.statuses[:active],
-    # Nobody signs in with it; the prefix satisfies the password rules.
-    password: "Aa1!#{SecureRandom.hex(16)}"
+    # By default nobody signs in with it; the prefix satisfies the rules.
+    password:
   ).tap do |user|
     user.password_confirmation = user.password
     user.save!
@@ -40,8 +44,8 @@ token!(admin, ADMIN_TOKEN)
 bot = user!("backstage-bot", "Backstage", "Bot")
 token!(bot, BOT_TOKEN)
 
-user!("dana", "Dana", "Miller")
-user!("robin", "Robin", "Chen")
+user!("dana", "Dana", "Miller", password: USER_PASSWORD)
+user!("robin", "Robin", "Chen", password: USER_PASSWORD)
 
 Group.find_or_create_by!(name: "Platform team")
 
@@ -108,6 +112,21 @@ member = ProjectRole.find_by!(name: "Member")
   next if Workflow.exists?(role: bot_role)
 
   TypeVariant.find_each { |variant| Workflow.copy(variant, member, [variant], [bot_role]) }
+end
+
+# Users connect their account through this one, see `userAuth` in README.md.
+# One for the development backend and one for the contract tests.
+{ "Backstage" => [OAUTH_CLIENT_ID, 7007], "Backstage tests" => ["#{OAUTH_CLIENT_ID}-tests", 7017] }.each do |name, (uid, port)|
+  application = Doorkeeper::Application.find_or_initialize_by(uid:)
+  application.update!(
+    name:,
+    owner: admin,
+    # Stored as a hash, so a known value has to be hashed here.
+    secret: Doorkeeper.config.application_secret_strategy.transform_secret(OAUTH_CLIENT_SECRET),
+    redirect_uri: "http://localhost:#{port}/api/openproject/auth/callback",
+    scopes: "api_v3",
+    confidential: true
+  )
 end
 
 puts "setup done"

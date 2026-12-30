@@ -28,6 +28,7 @@ describe('readOpenProjectConfig', () => {
   it('fills in the defaults', () => {
     expect(read({ instances: [instance] })).toEqual({
       annotationPrefix: 'openproject.org',
+      identity: 'bot',
       instance: {
         name: 'default',
         baseUrl: 'https://openproject.example.com',
@@ -71,6 +72,7 @@ describe('readOpenProjectConfig', () => {
       }),
     ).toEqual({
       annotationPrefix: 'op.example.com',
+      identity: 'bot',
       instance: {
         name: 'company',
         baseUrl: 'https://openproject.example.com',
@@ -107,6 +109,18 @@ describe('readOpenProjectConfig', () => {
     [
       { instances: [instance], tree: { maxDepth: 1.5 } },
       'maxDepth must be a positive integer',
+    ],
+    [
+      { instances: [instance], identity: 'user' },
+      "userAuth is required when openproject.identity is 'user'",
+    ],
+    [
+      { instances: [instance], identity: 'person' },
+      "identity must be 'bot' or 'user'",
+    ],
+    [
+      { instances: [{ ...instance, userAuth: {} }], identity: 'user' },
+      'authorizationUrl',
     ],
   ])('rejects %j', (config, message) => {
     expect(() => read(config)).toThrow(message);

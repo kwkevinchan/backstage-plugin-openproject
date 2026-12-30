@@ -333,6 +333,7 @@ export class OpenProjectClient {
     options: OpenProjectWriteOptions,
   ): Promise<HalWorkPackage>;
   findProjectMembers(projectId: number, text: string): Promise<HalPrincipal[]>;
+  getCurrentUser(): Promise<HalPrincipal>;
   getProject(project: string | number): Promise<HalProject>;
   getQuery(id: number): Promise<HalQuery>;
   getUser(id: number): Promise<HalPrincipal>;
@@ -363,17 +364,20 @@ export class OpenProjectClient {
 
 // @public
 export interface OpenProjectClientOptions {
+  accessToken?: string;
+  apiBaseUrl?: string;
   // (undocumented)
   baseUrl: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
-  token: string;
+  token?: string;
 }
 
 // @public
 export interface OpenProjectConfig {
   // (undocumented)
   annotationPrefix: string;
+  identity: 'bot' | 'user';
   // (undocumented)
   instance: OpenProjectInstanceConfig;
   // (undocumented)
@@ -417,6 +421,7 @@ export interface OpenProjectFilter {
 
 // @public
 export interface OpenProjectInstanceConfig {
+  apiBaseUrl?: string;
   baseUrl: string;
   // (undocumented)
   cacheTtlMs: number;
@@ -424,6 +429,7 @@ export interface OpenProjectInstanceConfig {
   name: string;
   pageSize: number;
   token: string;
+  userAuth?: OpenProjectUserAuthConfig;
   // (undocumented)
   webhookSecret?: string;
 }
@@ -453,6 +459,27 @@ export interface OpenProjectProjectInput {
   // (undocumented)
   name: string;
   parentId?: number;
+}
+
+// @public
+export interface OpenProjectUserAuthConfig {
+  // (undocumented)
+  authorizationUrl: string;
+  // (undocumented)
+  clientId: string;
+  // (undocumented)
+  clientSecret: string;
+  encryptionKey: string;
+  refreshIdleDays: number;
+  refreshMaxDays: number;
+  // (undocumented)
+  revocationUrl: string;
+  // (undocumented)
+  scopes: string[];
+  // (undocumented)
+  storeRefreshToken: boolean;
+  // (undocumented)
+  tokenUrl: string;
 }
 
 // @public
@@ -548,6 +575,12 @@ export interface UpdateStatusResult {
   id: number;
   // (undocumented)
   status: string;
+}
+
+// @public
+export interface UserAuthStatus {
+  accountName?: string;
+  status: 'connected' | 'expired' | 'not_connected';
 }
 
 // @public

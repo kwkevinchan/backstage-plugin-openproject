@@ -15,6 +15,7 @@
  */
 
 import {
+  type BackendFeature,
   type BackstageCredentials,
   type BackstageUserPrincipal,
   createServiceFactory,
@@ -78,12 +79,15 @@ export const projectResource = (
 export async function startOpenProjectBackend(options: {
   instance: JsonObject;
   entities: Entity[];
+  identity?: 'bot' | 'user';
   write?: JsonObject;
   tree?: JsonObject;
   /** Receives the actions of the plugin. */
   actions?: ActionsRegistryService;
   /** Receives the events of the plugin. */
   events?: EventsService;
+  /** Other services than the default ones of the test backend. */
+  services?: BackendFeature[];
 }) {
   const catalog = catalogServiceMock({ entities: options.entities });
   const getEntityByRef = catalog.getEntityByRef.bind(catalog);
@@ -113,8 +117,10 @@ export async function startOpenProjectBackend(options: {
       openProjectPlugin,
       mockServices.rootConfig.factory({
         data: {
+          app: { baseUrl: 'http://localhost:3000' },
           openproject: {
             instances: [options.instance],
+            ...(options.identity && { identity: options.identity }),
             ...(options.write && { write: options.write }),
             ...(options.tree && { tree: options.tree }),
           },
@@ -125,6 +131,7 @@ export async function startOpenProjectBackend(options: {
         deps: {},
         factory: () => catalog,
       }),
+      ...(options.services ?? []),
       ...(options.events
         ? [
             createServiceFactory({
