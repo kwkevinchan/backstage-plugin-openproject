@@ -1,5 +1,19 @@
 # @kwkevinchan/backstage-plugin-openproject
 
+## 0.3.0
+
+### Minor Changes
+
+- 818ec90: With `openproject.identity: user`, every OpenProject card shows how to connect or reconnect the OpenProject account of the user, in a popup, or on the page itself when the browser blocks the popup. All cards on the page follow at once. The tab with the work packages names the connected account and has a button to disconnect it. The texts are in English and Traditional Chinese.
+
+  A project that the user cannot see in OpenProject has a message of its own.
+
+### Patch Changes
+
+- Updated dependencies [6093fc2]
+- Updated dependencies [f0d0149]
+  - @kwkevinchan/backstage-plugin-openproject-common@0.2.0
+
 ## 0.2.0
 
 ### Minor Changes

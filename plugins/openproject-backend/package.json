@@ -1,6 +1,6 @@
 {
   "name": "@kwkevinchan/backstage-plugin-openproject-backend",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Backstage backend plugin that reads OpenProject work packages for catalog entities",
   "license": "Apache-2.0",
   "keywords": [

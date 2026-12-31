@@ -1,5 +1,17 @@
 # @kwkevinchan/backstage-plugin-openproject-common
 
+## 0.2.0
+
+### Minor Changes
+
+- 6093fc2: Users can allow Backstage to act for them in OpenProject. With `openproject.identity: user` and an OAuth client in `userAuth`, the backend has routes to connect and disconnect an account, and keeps the tokens encrypted in its database. The default is `identity: bot`, which changes nothing.
+
+  The new option `apiBaseUrl` of an instance is for a backend that reaches OpenProject at another address than the browser.
+
+- f0d0149: With `openproject.identity: user`, pages and actions read and write OpenProject with the account of the user, so the permissions and the author are theirs. An action that another plugin calls for a user uses the account of that user too. Only the plugins in `write.allowedPlugins` still write as the bot; they read as the user, and a read without a user is refused. The import into the catalog, the search and the webhook stay with the bot.
+
+  `responsibleSet` is missing in the result of a work package that a user created with their own account.
+
 ## 0.1.1
 
 ### Patch Changes
