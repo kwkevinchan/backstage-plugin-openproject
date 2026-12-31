@@ -1,5 +1,13 @@
 # @kwkevinchan/backstage-plugin-catalog-backend-module-openproject
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [6093fc2]
+- Updated dependencies [f0d0149]
+  - @kwkevinchan/backstage-plugin-openproject-common@0.2.0
+
 ## 0.1.0
 
 ### Minor Changes
